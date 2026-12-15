@@ -12,7 +12,9 @@ set -euo pipefail
 
 CONFIG_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
 CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows-skills
-SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-faizan3165/claude-workflows}
+# Install from the GitHub repo this clone came from, so a fork installs itself.
+ORIGIN=$(git -C "$(dirname "${BASH_SOURCE[0]}")" remote get-url origin 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' | sed 's/\.git$//' || true)
+SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-${ORIGIN:-faizan3165/claude-workflows}}
 BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
 WITH="" GRAPHIFY=1 DRY_RUN=0
 export PATH="$HOME/.local/bin:$PATH"

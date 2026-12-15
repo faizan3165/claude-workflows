@@ -28,7 +28,7 @@ Restart Claude Code afterwards. Re-run the same two commands to update.
 | Skill / agent | What it does |
 |---|---|
 | `workflows:router` | Maps plain requests (debug, build, review, ship, UI, explain, diagram, plan) to skill chains, so you never type skill names |
-| `workflows:pre-pr` | The full gate: scope → hygiene (secrets, debug leftovers, local files) → the repo's own format/lint/typecheck/test/build commands, discovered from its docs, CI, task runner and hooks → test coverage → review agents → security, UI and rules passes → a ready/not-ready report |
+| `workflows:pre-pr` | The full gate: scope → hygiene (secrets, debug leftovers, local files) → the repo's own format/lint/typecheck/test/build commands, discovered from its docs, CI, task runner and hooks, with failures checked against the base branch → test coverage → migrations → code review and parallel review agents → security, UI and rules passes → blast radius → live test → a ready/not-ready report |
 | `workflows:design-workflow` | One lead and one critic per design task. impeccable leads product UI, taste-skill leads landing pages, ui-ux-pro-max is the reference library, and the project's tokens and DESIGN.md win |
 | `workflows:codebase-map` | How to use graphify on a project: build once, query instead of re-reading, keep it fresh, keep it out of git |
 | `workflows:nextjs-stack` | Next.js App Router + React 19 + Tailwind v4 + shadcn/ui + React Hook Form + Zod conventions, with full form and error-handling examples |
@@ -62,6 +62,21 @@ Restart Claude Code afterwards. Re-run the same two commands to update.
 - **The gate never invents commands.** It runs what the repo already uses, reports missing tools instead of skipping them, and never weakens configs or uses `--no-verify`.
 - **Asks before pushing** unless a repo's rules pre-approve it.
 - **Lean on purpose.** Process skills (brainstorming, plans, TDD) only run for real feature work, not for questions or small fixes.
+
+## Make it yours
+
+**For one project:** you don't need to edit this repo. Put the base branch, gate commands, extra review agents or push policy in that project's `CLAUDE.md`. The skills follow it over their own defaults.
+
+**For everything you do:** fork it and change the skills.
+
+1. Fork the repo, clone your fork, and edit the files in `plugins/workflows/skills/` and `plugins/workflows/agents/`.
+2. Commit and push to your fork.
+3. If you already installed the original, run `claude plugin marketplace remove claude-workflows` first.
+4. Run `setup/install.sh` from your clone. It installs from the fork the clone came from.
+
+To try edits before pushing, load them for one session with `claude --plugin-dir plugins/workflows`.
+
+Keep anything private (company names, internal URLs, machine paths) in the project's own `CLAUDE.md`, not in a public fork.
 
 ## What the installer changes
 

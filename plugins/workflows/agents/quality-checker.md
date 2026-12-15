@@ -25,7 +25,8 @@ Order: format check → lint → typecheck → tests (non-interactive, `CI=true`
 - Never weaken lint, type, format or test config. Never add ignore comments, skip or delete tests, or use `--no-verify` to get green.
 - An auto-formatter may be run (`--write`/`--fix`) only on files in the diff.
 - A missing tool is reported as "not run: X not installed". Don't install global tools.
-- If a failure predates the diff (it also fails on the base branch), report it as pre-existing instead of fixing unrelated code.
+- Call a failure pre-existing only after running the same command on the base branch (the `workflows:pre-pr` skill's `scripts/compare-base.sh` does this). Then report it with that evidence instead of fixing unrelated code.
+- An empty log or one without a run summary is inconclusive, not a pass.
 
 Re-run each fixed step, then the full gate once.
 
