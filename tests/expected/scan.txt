@@ -6,7 +6,7 @@ PROFILE ~/.claude active
 PROFILE ~/.claude-work inactive
 == CLAUDE_MD
 BROKEN_IMPORT ~/.claude/CLAUDE.md:2 -> ~/.claude/gone.md
-CLAUDE_MD <repo>/CLAUDE.md 1
+CLAUDE_MD <repo>/CLAUDE.md 4
 CLAUDE_MD ~/.claude-work/CLAUDE.md 1
 CLAUDE_MD ~/.claude/CLAUDE.md 3
 IMPORT ~/.claude-work/CLAUDE.md:1 -> ~/.claude/CLAUDE.md ok

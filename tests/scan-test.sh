@@ -32,6 +32,10 @@ for s in PLUGINS HOOKS MCP ROUTING; do
   case $out in *"NEEDS_JQ $s"*) ok "without jq: NEEDS_JQ $s" ;; *) bad "without jq: no NEEDS_JQ $s" ;; esac
 done
 case $out in *"CLAUDE_MD ~/.claude/CLAUDE.md 3"*) ok "without jq: CLAUDE_MD still scanned" ;; *) bad "without jq: CLAUDE_MD missing" ;; esac
+for want in "MANAGED_BLOCK ~/.claude NOT_INSTALLED_YET" "LOCAL_IMPORT ~/.claude-work NOT_INSTALLED_YET"; do
+  case $out in *"$want"*) ok "without jq: $want" ;; *) bad "without jq: missing '$want'" ;; esac
+done
+case $out1 in *"app.route"*) bad "an @line inside a code block was read as an import" ;; *) ok "@lines inside code blocks are not imports" ;; esac
 
 for f in "$H/.claude/settings.json" "$H/.claude.json" "$H/.claude-work/rules/commits.md" "$REPO_FIX/HANDOFF.md" "$REPO_FIX/secret-shapes.md" "$REPO_FIX/.claude/settings.json"; do
   shown=$(scan show "$f")
@@ -66,12 +70,20 @@ printf '{ "enabledPlugins": { "workflows@claude-workflows": true } }\n' > "$E/.c
 printf '@~/.claude/CLAUDE.md\n' > "$E/.claude-work/CLAUDE.md"
 printf 'x\n' > "$E/.claude-work/skills/s one/SKILL.md"
 printf 'DRIFT skill s  # prefix of another skill name\nSECRET ~/.claude/settings.json:2  # secrets cannot be muted\n' > "$E/.claude-work/workflows.audit-decisions"
+mkdir -p "$T/plugin-new/hooks" "$T/plugin-old" "$E/.claude/plugins" "$E/.claude-work/plugins"
+touch "$T/plugin-new/hooks/hooks.json"
+printf '{ "plugins": { "workflows@claude-workflows": [ { "installPath": "%s" } ] } }\n' "$T/plugin-new" > "$E/.claude/plugins/installed_plugins.json"
+printf '{ "plugins": { "workflows@claude-workflows": [ { "installPath": "%s" } ] } }\n' "$T/plugin-old" > "$E/.claude-work/plugins/installed_plugins.json"
 extra=$(HOME=$E CLAUDE_CONFIG_DIR=$E/.claude bash "$SCAN")
-for want in "SECRET ~/.claude/settings.json:2 github tracked" "MANAGED_BLOCK ~/.claude-work ok" "LOCAL_IMPORT ~/.claude-work ok" "ROUTE_HOOK ~/.claude duplicated" "DRIFT skill s one present="; do
+for want in "SECRET ~/.claude/settings.json:2 github tracked" "MANAGED_BLOCK ~/.claude-work ok" "LOCAL_IMPORT ~/.claude-work ok" "ROUTE_HOOK ~/.claude duplicated" "ROUTE_HOOK ~/.claude-work outdated" "DRIFT skill s one present="; do
   case $extra in *"$want"*) ok "second home: $want" ;; *) bad "second home: missing '$want'" ;; esac
 done
 case $extra in *"MUTED SECRET"*) bad "a secret was muted" ;; *) ok "secrets cannot be muted" ;; esac
 no_secrets "second home scan" "$extra"
+
+SKILL_MD=$ROOT/plugins/workflows/skills/audit-setup/SKILL.md
+grep -q 'mcpServers' "$SKILL_MD" && ok "skill says to read only mcpServers from .claude.json without jq" || bad "skill lets Claude read all of .claude.json without jq"
+grep -q 'delete the backup' "$SKILL_MD" && ok "skill says to delete a backup holding a rotated key" || bad "skill keeps secret backups forever"
 scan show "$H/nope" >/dev/null 2>&1; [ $? = 2 ] && ok "show of a missing file exits 2" || bad "show of a missing file did not exit 2"
 case $out1 in *gone-skill*) bad "a stale decision printed a line" ;; *) ok "a stale decision prints nothing" ;; esac
 

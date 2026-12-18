@@ -30,7 +30,7 @@ Ask once: "Check just your own Claude setup, or also this repo (`<repo name>`)?"
 bash "<scan>" [--repo "<repo root>"] [--clone "<claude-workflows clone>"] > "<tmp>/scan.txt"
 ```
 
-Pass `--clone` only when running from SETUP.md before install. Read the output; the line codes are documented at the top of `scan.sh`. `NEEDS_JQ <SECTION>` means read those settings files yourself, through `show`. `MUTED` lines are differences the person already marked on purpose: leave them alone unless asked.
+Pass `--clone` only when running from SETUP.md before install. Read the output; the line codes are documented at the top of `scan.sh`. `NEEDS_JQ <SECTION>` means `jq` isn't installed: suggest installing it and re-running the scan. If they'd rather not, read `settings.json` files through `show`, but never show all of a `.claude.json` (it holds thousands of lines of session state): show only its `mcpServers` block, e.g. `bash "<scan>" show ~/.claude.json | sed -n '/^  "mcpServers"/,/^  }/p'`. `MUTED` lines are differences the person already marked on purpose: leave them alone unless asked.
 
 ## 3. Judgement
 
@@ -101,4 +101,5 @@ Add one line per fold-in under the right section, e.g. `- "deploy", "release" â†
 - What changed (one line each) and what was skipped.
 - Muted findings added this run.
 - The backup folder and the undo command: `bash <backup>/restore.sh`.
+- If a secret was changed: the backup still holds the old value. Once the key is rotated and everything works, delete the backup folder (`rm -rf <backup>`).
 - Restart Claude Code if settings, hooks, plugins or CLAUDE.md changed.

@@ -17,10 +17,11 @@
 #   HOOKS      HOOK <settings file> <event> <command> · DEAD_HOOK <settings file> <event> <missing path>
 #   MCP        MCP <file> <server name>
 #   ROUTING    ROUTER|ROUTE_HOOK|MANAGED_BLOCK|LOCAL_IMPORT <profile> <status>; status is ok, missing,
-#              disabled, duplicated or NOT_INSTALLED_YET (running from a clone, plugin not enabled)
+#              disabled, duplicated, outdated (enabled plugin version ships no hook) or
+#              NOT_INSTALLED_YET (running from a clone, plugin not enabled)
 #   SECRETS    SECRET <file>:<line> <kind> tracked|untracked (tracked = committed in a git repo, symlinks followed)
 #   SUMMARY    COUNT <CODE> <n> per finding code, COUNT ROUTING <n>, COUNT MUTED <n>
-#   Without jq, each JSON-based section prints only NEEDS_JQ <SECTION>.
+#   Without jq, each JSON-based section prints NEEDS_JQ <SECTION> (ROUTING keeps MANAGED_BLOCK and LOCAL_IMPORT).
 #   A line "<CODE> <subject>  # reason, date" in any profile's workflows.audit-decisions turns the
 #   finding "<CODE> <subject>", "<CODE> <subject> <status>" or "<CODE> <subject> present=…" into
 #   "MUTED <CODE> <subject>". SECRET findings are never muted.
@@ -150,6 +151,9 @@ for rc in .zshrc .bashrc .bash_profile .zprofile .profile; do
 done
 
 # --- CLAUDE.md files and their imports ---
+imports_of() { # <file>: "<line>:@<path>" for each import, skipping fenced code blocks like Claude Code does
+  awk '/^[ \t]*(```|~~~)/ { fence = !fence; next } !fence && /^@[^ \t]/ { print NR ":" $1 }' "$1"
+}
 CONFIG_FILES=""
 queue=""
 while IFS= read -r p; do [ -f "$p/CLAUDE.md" ] && queue="$queue$p/CLAUDE.md"$'\n'; done <<<"$PROFILES"
@@ -179,7 +183,7 @@ while [ -n "$queue" ]; do
     else
       emit CLAUDE_MD "BROKEN_IMPORT $(disp "$f"):$n -> $(disp "$target")"
     fi
-  done < <(grep -noE '^@[^[:space:]]+' "$f")
+  done < <(imports_of "$f")
 done
 
 # --- rules ---
@@ -288,7 +292,7 @@ md_closure() { # <CLAUDE.md>: it plus every file it imports, recursively
     while IFS=: read -r _ ref; do
       target=$(expand_path "${ref#@}" "$(dirname "$f")")
       [ -f "$target" ] && todo="$todo$target"$'\n'
-    done < <(grep -noE '^@[^[:space:]]+' "$f")
+    done < <(imports_of "$f")
   done
 }
 
@@ -310,6 +314,13 @@ json_files="$json_files$HOME/.claude.json"$'\n'
 json_files=$(printf '%s' "$json_files" | sort -u)
 while IFS= read -r f; do [ -f "$f" ] && CONFIG_FILES="$CONFIG_FILES$f"$'\n'; done <<<"$json_files"
 
+INSTALLED="" # profiles with the workflows plugin enabled (known only with jq)
+pending_for() { # <profile>: 1 when running from a clone and the plugin is not enabled there
+  case $'\n'"$INSTALLED" in *$'\n'"$1"$'\n'*) echo 0; return ;; esac
+  echo "$CLONE_READY"
+}
+status() { if [ "$1" = 1 ]; then echo ok; elif [ "$pending" = 1 ]; then echo NOT_INSTALLED_YET; else echo missing; fi; }
+
 if [ "$HAS_JQ" = 1 ]; then
   while IFS= read -r f; do
     [ -f "$f" ] || continue
@@ -330,26 +341,22 @@ if [ "$HAS_JQ" = 1 ]; then
     scan_hooks "$settings" "$pd"
     [ "$(jqr "$settings" '.enabledPlugins["workflows@claude-workflows"] // false')" = true ] && installed=1 || installed=0
     [ "$installed" = 0 ] && [ "$CLONE_READY" = 1 ] && pending=1 || pending=0
-    status() { if [ "$1" = 1 ]; then echo ok; elif [ "$pending" = 1 ]; then echo NOT_INSTALLED_YET; else echo missing; fi; }
+    [ "$installed" = 1 ] && INSTALLED="$INSTALLED$p"$'\n'
     emit ROUTING "ROUTER $pd $(status "$installed")"
     if [ "$(jqr "$settings" '.disableAllHooks // false')" = true ]; then
       emit ROUTING "ROUTE_HOOK $pd disabled"
     else
       own=0; jqr "$settings" '.. | .command? // empty' | grep -q route-prompt && own=1
-      if [ "$installed" = 1 ] && [ "$own" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd duplicated"
-      elif [ "$installed" = 1 ] || [ "$own" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd ok"
+      plugin_hook=$installed
+      if [ "$installed" = 1 ]; then
+        ipath=$(jqr "$p/plugins/installed_plugins.json" '.plugins["workflows@claude-workflows"][0].installPath // empty')
+        [ -n "$ipath" ] && [ ! -f "$ipath/hooks/hooks.json" ] && plugin_hook=0
+      fi
+      if [ "$plugin_hook" = 1 ] && [ "$own" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd duplicated"
+      elif [ "$plugin_hook" = 1 ] || [ "$own" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd ok"
+      elif [ "$installed" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd outdated"
       else emit ROUTING "ROUTE_HOOK $pd $(status 0)"; fi
     fi
-    blocks=0 imported=0
-    if [ -f "$p/CLAUDE.md" ]; then
-      while IFS= read -r f; do
-        blocks=$((blocks + $(grep -c 'claude-workflows:start' "$f")))
-        grep -q '^@workflows.local.md' "$f" && imported=1
-      done < <(md_closure "$p/CLAUDE.md")
-    fi
-    if [ "$blocks" -gt 1 ]; then emit ROUTING "MANAGED_BLOCK $pd duplicated"
-    else emit ROUTING "MANAGED_BLOCK $pd $(status "$blocks")"; fi
-    emit ROUTING "LOCAL_IMPORT $pd $(status "$imported")"
   done <<<"$PROFILES"
   if [ -n "$REPO" ]; then
     for f in "$REPO/.claude/settings.json" "$REPO/.claude/settings.local.json"; do scan_hooks "$f"; done
@@ -360,6 +367,22 @@ if [ "$HAS_JQ" = 1 ]; then
 else
   for s in PLUGINS HOOKS MCP ROUTING; do emit "$s" "NEEDS_JQ $s"; done
 fi
+
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  pd=$(disp "$p")
+  pending=$(pending_for "$p")
+  blocks=0 imported=0
+  if [ -f "$p/CLAUDE.md" ]; then
+    while IFS= read -r f; do
+      blocks=$((blocks + $(grep -c 'claude-workflows:start' "$f")))
+      grep -q '^@workflows.local.md' "$f" && imported=1
+    done < <(md_closure "$p/CLAUDE.md")
+  fi
+  if [ "$blocks" -gt 1 ]; then emit ROUTING "MANAGED_BLOCK $pd duplicated"
+  else emit ROUTING "MANAGED_BLOCK $pd $(status "$blocks")"; fi
+  emit ROUTING "LOCAL_IMPORT $pd $(status "$imported")"
+done <<<"$PROFILES"
 
 while IFS= read -r line; do [ -n "$line" ] && emit DRIFT "$line"; done < <(printf '%s' "$DRIFT_INPUT" | drift)
 
@@ -427,6 +450,6 @@ done)
     /^== / { sec = $2; next }
     $1 == "MUTED" { muted++; next }
     $1 in want { c[$1]++ }
-    sec == "ROUTING" && ($NF == "missing" || $NF == "disabled" || $NF == "duplicated") { c["ROUTING"]++ }
+    sec == "ROUTING" && ($NF == "missing" || $NF == "disabled" || $NF == "duplicated" || $NF == "outdated") { c["ROUTING"]++ }
     END { for (k in c) print "COUNT " k " " c[k]; print "COUNT MUTED " muted + 0 }' | sort
 } | mask
