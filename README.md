@@ -19,6 +19,8 @@ git clone --depth 1 https://github.com/faizan3165/claude-workflows ~/.cache/clau
 bash ~/.cache/claude-workflows/repo/setup/install.sh            # add --with ponytail,adhd,hallmark,marketing for extras
 ```
 
+Add `--audit` to open Claude Code on the setup audit straight after installing, or run `/workflows:audit-setup` any time.
+
 Restart Claude Code afterwards. Re-run the same two commands to update.
 
 ## What you get
@@ -30,6 +32,7 @@ Restart Claude Code afterwards. Re-run the same two commands to update.
 | `workflows:router` | Maps plain requests (debug, build, review, ship, UI, explain, diagram, plan) to skill chains, so you never type skill names. A prompt hook shipped with the plugin reminds Claude to route every prompt and open its reply with `Workflow: <name>` |
 | `workflows:pre-pr` | The full gate: scope → hygiene (secrets, debug leftovers, local files) → the repo's own format/lint/typecheck/test/build commands, discovered from its docs, CI, task runner and hooks, with failures checked against the base branch → test coverage → migrations → code review and parallel review agents → security, UI and rules passes → blast radius → live test → a ready/not-ready report |
 | `workflows:design-workflow` | One lead and one critic per design task. impeccable leads product UI, taste-skill leads landing pages, ui-ux-pro-max is the reference library, and the project's tokens and DESIGN.md win |
+| `workflows:audit-setup` | A guided audit of your existing Claude Code setup: a read-only scan (profiles, CLAUDE.md imports, rules, skills, plugins, hooks, MCP servers, secrets, drift between profiles, routing), then one finding at a time with your yes and a backup before each change. Folds your own rules and skills into the workflows through `workflows.local.md` |
 | `workflows:codebase-map` | How to use graphify on a project: build once, query instead of re-reading, keep it fresh, keep it out of git |
 | `workflows:nextjs-stack` | Next.js App Router + React 19 + Tailwind v4 + shadcn/ui + React Hook Form + Zod conventions, with full form and error-handling examples |
 | agents `structure-checker`, `code-reviewer`, `simplify-reviewer`, `quality-checker` | The review stage of the gate, for any language |
@@ -83,7 +86,8 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 
 - Plugins at user scope (`claude plugin marketplace add` / `install`).
 - Symlinks in `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`) pointing to shallow clones in `~/.cache/claude-workflows-skills`.
-- One marked block in `CLAUDE.md`, backed up before any change. Re-runs replace only that block.
+- One marked block in `CLAUDE.md`, backed up before any change. Re-runs replace only that block. It imports `workflows.local.md`.
+- `workflows.local.md` in the same folder, created once with empty sections for your own additions. Re-runs and plugin updates never touch it.
 - The graphify CLI via `uv` or `pipx`.
 
 It doesn't touch permissions or other settings. Uninstall steps are at the end of [SETUP.md](SETUP.md).

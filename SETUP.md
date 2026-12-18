@@ -37,7 +37,19 @@ Ask which optional extras they want (multi-select, default none):
 
 Also ask whether to skip graphify (default: install it).
 
-## 5. Run the installer
+## 5. Offer an audit of their current setup
+
+Ask: "Want me to check your current Claude Code setup first (rules, skills, hooks, profiles, secrets in config) and walk you through fixing what I find? Each change needs your yes and is backed up first." Recommend it when `~/.claude` or another `~/.claude*` profile already has a `CLAUDE.md`, rules or skills.
+
+If yes, follow `plugins/workflows/skills/audit-setup/SKILL.md` from the clone, and run its scan from there with `--clone`:
+
+```bash
+bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/plugins/workflows/skills/audit-setup/scan.sh" --clone "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo"
+```
+
+Routing findings will say `NOT_INSTALLED_YET`; the next step fixes those. They can run the audit again any time with `/workflows:audit-setup`.
+
+## 6. Run the installer
 
 ```bash
 bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/setup/install.sh" --with <comma-separated extras>
@@ -48,13 +60,13 @@ bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/setup/install.sh" --
 - `--dry-run` prints the steps without changing anything.
 - It respects `CLAUDE_CONFIG_DIR` if they use a non-default Claude profile.
 
-## 6. Verify
+## 7. Verify
 
 - `claude plugin list` shows `workflows@claude-workflows`, `superpowers@claude-plugins-official`, `mattpocock-skills@mattpocock`, `taste-skill@taste-skill`, `diagram-design@diagram-design`, plus the chosen extras.
 - The config's `skills/` folder has `impeccable`, `ui-ux-pro-max`, `security-audit` and (unless skipped) `graphify`.
 - `CLAUDE.md` contains the `claude-workflows:start` block exactly once.
 
-## 7. Tell them how to use it
+## 8. Tell them how to use it
 
 Restart Claude Code, then talk in plain words. For example:
 - "why is the login test failing?" → debug workflow
@@ -72,3 +84,4 @@ Re-run steps 2 and 5. The installer updates the plugins and skills in place and 
 1. `claude plugin uninstall workflows@claude-workflows --scope user`. Do the same for any other plugins they no longer want.
 2. Remove the `impeccable`, `ui-ux-pro-max`, `security-audit` and `graphify` links from the config's `skills/` folder.
 3. Delete the lines between `<!-- claude-workflows:start` and `<!-- claude-workflows:end -->` in `CLAUDE.md`, plus the `# graphify` section if graphify was installed. A `CLAUDE.md.bak.*` backup sits next to it.
+4. Delete `workflows.local.md` next to `CLAUDE.md` if they no longer want their additions, and `~/.claude-workflows-backups/` once they no longer need to undo an audit.

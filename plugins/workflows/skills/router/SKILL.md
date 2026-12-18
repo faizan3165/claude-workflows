@@ -10,9 +10,10 @@ People talk in plain words. Pick the workflow from intent, name it in one line (
 ## Precedence
 
 1. The repo's own rules win: `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, `.cursor/rules/`, `CONTRIBUTING.md`.
-2. Process skills (brainstorming, writing-plans, test-driven-development) are for non-trivial features and multi-step changes. Skip them for questions, lookups, config, installs and small fixes.
-3. If a skill in a chain isn't installed, do that step yourself and keep going. Never stop just because a skill is missing.
-4. Never ask what the code or context can answer. One question at a time, with your recommendation first.
+2. Then the person's own additions in `workflows.local.md` (imported by the managed CLAUDE.md block). Its routing, gate, design and convention entries extend and override the defaults below.
+3. Process skills (brainstorming, writing-plans, test-driven-development) are for non-trivial features and multi-step changes. Skip them for questions, lookups, config, installs and small fixes.
+4. If a skill in a chain isn't installed, do that step yourself and keep going. Never stop just because a skill is missing.
+5. Never ask what the code or context can answer. One question at a time, with your recommendation first.
 
 ## Workflows
 
@@ -26,6 +27,7 @@ People talk in plain words. Pick the workflow from intent, name it in one line (
 | any UI or design work: build, redesign, polish, restyle, animate, critique, landing page | `workflows:design-workflow` |
 | writing or reviewing code in a Next.js App Router repo | `workflows:nextjs-stack` alongside the chain above |
 | "explain this codebase / onboard me / how does X connect to Y" (large repo) | `workflows:codebase-map` |
+| "audit / check / clean up my Claude setup, rules, skills or hooks" | `workflows:audit-setup` |
 | "audit the repo / what can I delete / tech debt" | `ponytail:ponytail-audit` if installed, else the `workflows:simplify-reviewer` agent across the repo |
 | "security check / is this safe" | `security-audit` skill, focused on what they point at |
 | "draw / diagram this" | `diagram-design:diagram-design` |

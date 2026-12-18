@@ -8,4 +8,7 @@
 - Process skills (brainstorming, plans, TDD) are for non-trivial features and multi-step changes only.
 - Never push, force-push or open a PR without asking, unless the repo's rules pre-approve it. Never use `--no-verify`.
 - Comments only for the non-obvious why.
+- Your own additions to these workflows (routing, extra gate checks, design leads, conventions) live in `workflows.local.md` below. They extend and override these defaults; the repo's own rules still win.
+
+@workflows.local.md
 <!-- claude-workflows:end -->

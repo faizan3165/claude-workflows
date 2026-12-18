@@ -1,13 +1,14 @@
 #!/usr/bin/env bash
 # Installs the claude-workflows setup for Claude Code. Safe to re-run (it updates in place).
-# Usage: setup/install.sh [--with ponytail,adhd,hallmark,marketing|all] [--no-graphify] [--dry-run]
+# Usage: setup/install.sh [--with ponytail,adhd,hallmark,marketing|all] [--no-graphify] [--dry-run] [--audit]
 #
 # What it touches:
 #   - Claude Code plugins (user scope) via `claude plugin marketplace add` / `claude plugin install`
 #   - Skill links in $CLAUDE_CONFIG_DIR/skills (default ~/.claude/skills), cloned into ~/.cache/claude-workflows-skills
 #   - One marked block in $CLAUDE_CONFIG_DIR/CLAUDE.md (backed up before any change)
+#   - $CLAUDE_CONFIG_DIR/workflows.local.md for the user's own additions, created once if missing, never overwritten
 #   - graphify CLI via uv or pipx; `graphify install` adds its skill and a short section to ~/.claude/CLAUDE.md (skip with --no-graphify)
-# It never changes permissions, hooks or other settings.
+# It never changes permissions, hooks or other settings. --audit then opens Claude Code on the guided setup audit.
 set -euo pipefail
 
 CONFIG_DIR=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
@@ -16,7 +17,7 @@ CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows-skills
 ORIGIN=$(git -C "$(dirname "${BASH_SOURCE[0]}")" remote get-url origin 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' | sed 's/\.git$//' || true)
 SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-${ORIGIN:-faizan3165/claude-workflows}}
 BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
-WITH="" GRAPHIFY=1 DRY_RUN=0
+WITH="" GRAPHIFY=1 DRY_RUN=0 AUDIT=0
 export PATH="$HOME/.local/bin:$PATH"
 
 while [ $# -gt 0 ]; do
@@ -25,6 +26,7 @@ while [ $# -gt 0 ]; do
     --with=*) WITH=${1#*=}; shift ;;
     --no-graphify) GRAPHIFY=0; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
+    --audit) AUDIT=1; shift ;;
     -h|--help) sed -n '2,3p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -129,4 +131,19 @@ else
   rm -f "$tmp"
 fi
 
+local_md="$CONFIG_DIR/workflows.local.md"
+if [ -e "$local_md" ]; then
+  echo "= $local_md kept"
+elif [ "$DRY_RUN" = 1 ]; then
+  echo "+ create $local_md"
+else
+  printf '# Local workflow additions\n\nYour own additions to the claude-workflows skills. Updates never touch this file.\n\n## Routing\n\n## Pre-PR gate\n\n## Design\n\n## Conventions\n' > "$local_md"
+  echo "+ created $local_md"
+fi
+
 echo "== Done. Restart Claude Code, then just ask in plain words (\"fix …\", \"is this ready for a PR?\", \"polish this screen\")."
+
+if [ "$AUDIT" = 1 ]; then
+  echo "+ claude /workflows:audit-setup"
+  [ "$DRY_RUN" = 1 ] || exec claude "/workflows:audit-setup"
+fi
