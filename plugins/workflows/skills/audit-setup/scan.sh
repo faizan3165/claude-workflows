@@ -1,2 +1,204 @@
 #!/usr/bin/env bash
-echo "== PROFILES"
+# Read-only inventory of a Claude Code setup, for the audit-setup skill.
+# Usage: scan.sh [--repo <dir>] [--clone <dir>]    full scan
+#        scan.sh show <file>                       print a file with secret values masked
+#
+# Output: "== SECTION" headers, then one fact or finding per line, sorted. $HOME prints as ~,
+# the --repo folder as <repo>. Secret values are never printed. Line codes:
+#   PROFILES   PROFILE <dir> active|inactive · ALIAS <rcfile>:<line> <name> -> <dir>
+#   CLAUDE_MD  CLAUDE_MD <file> <lines> · IMPORT <file>:<line> -> <target> ok
+#              BROKEN_IMPORT <file>:<line> -> <target> · LARGE_CLAUDE_MD <file> <lines>
+#   RULES      RULE claude|cursor|agents|contributing <file> · SAME_RULE_NAME <name> <files…>
+#   SKILLS     SKILL <profile> <name> link|dir · BROKEN_SKILL_LINK <path> -> <target>
+#              DUPLICATE_SKILL <name> <paths…> · SAME_AS_WORKFLOWS_SKILL <path> workflows:<name>
+#   DRIFT      DRIFT rule|skill|hook <name> present=<profiles> missing=<profiles>
+set -u
+export LC_ALL=C
+
+SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
+WORKFLOWS_SKILLS=$(dirname "$SELF_DIR")
+REPO="" CLONE=""
+case $WORKFLOWS_SKILLS in */plugins/workflows/skills) CLONE=${WORKFLOWS_SKILLS%/plugins/workflows/skills} ;; esac
+
+while [ $# -gt 0 ]; do
+  case $1 in
+    --repo) REPO=$(cd "$2" && pwd); shift 2 ;;
+    --clone) CLONE=$(cd "$2" && pwd); shift 2 ;;
+    -h|--help) sed -n '2,4p' "$0"; exit 0 ;;
+    *) echo "unknown option: $1" >&2; exit 2 ;;
+  esac
+done
+HOME=${HOME%/}
+
+SECTIONS="PROFILES CLAUDE_MD RULES SKILLS DRIFT"
+for s in $SECTIONS; do eval "out_$s="; done
+emit() { local v="out_$1"; printf -v "$v" '%s%s\n' "${!v}" "$2"; }
+
+disp() {
+  if [ -n "$REPO" ]; then
+    case $1 in "$REPO"/*) printf '<repo>/%s' "${1#"$REPO"/}"; return ;; esac
+  fi
+  case $1 in
+    "$HOME"/*) printf '~/%s' "${1#"$HOME"/}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+expand_path() { # <path as written> <dir it is relative to>
+  case $1 in
+    '~/'*) printf '%s/%s' "$HOME" "${1#'~/'}" ;;
+    '$HOME/'*) printf '%s/%s' "$HOME" "${1#'$HOME/'}" ;;
+    '${HOME}/'*) printf '%s/%s' "$HOME" "${1#'${HOME}/'}" ;;
+    /*) printf '%s' "$1" ;;
+    *) printf '%s/%s' "$2" "$1" ;;
+  esac
+}
+
+# --- profiles ---
+PROFILES=""
+add_profile() { case $'\n'"$PROFILES" in *$'\n'"$1"$'\n'*) ;; *) PROFILES="$PROFILES$1"$'\n' ;; esac; }
+ACTIVE=${CLAUDE_CONFIG_DIR:-$HOME/.claude}
+ACTIVE=${ACTIVE%/}
+[ -d "$ACTIVE" ] && add_profile "$ACTIVE"
+for d in "$HOME"/.claude*; do
+  [ -d "$d" ] && { [ -f "$d/settings.json" ] || [ -f "$d/CLAUDE.md" ]; } && add_profile "$d"
+done
+PROFILES=$(printf '%s' "$PROFILES" | sort -u)
+ALL_PROFILES=$(while IFS= read -r p; do disp "$p"; echo; done <<<"$PROFILES" | sort | paste -sd, -)
+
+while IFS= read -r p; do
+  [ -n "$p" ] || continue
+  [ "$p" = "$ACTIVE" ] && state=active || state=inactive
+  emit PROFILES "PROFILE $(disp "$p") $state"
+done <<<"$PROFILES"
+
+for rc in .zshrc .bashrc .bash_profile .zprofile .profile; do
+  [ -f "$HOME/$rc" ] || continue
+  while IFS=: read -r n text; do
+    name=env
+    case $text in
+      *alias\ *=*) name=$(printf '%s' "$text" | sed -E 's/.*alias[[:space:]]+([^=[:space:]]+)=.*/\1/') ;;
+      *export\ *) name=export ;;
+      *'()'*) name=$(printf '%s' "$text" | sed -E 's/^[[:space:]]*(function[[:space:]]+)?([^([:space:]]+).*/\2/') ;;
+    esac
+    dir=$(printf '%s' "$text" | sed -E "s/.*CLAUDE_CONFIG_DIR=[\"']?([^\"' ;]+).*/\1/")
+    emit PROFILES "ALIAS ~/$rc:$n $name -> $(disp "$(expand_path "$dir" "$HOME")")"
+  done < <(grep -n 'CLAUDE_CONFIG_DIR=' "$HOME/$rc")
+done
+
+# --- CLAUDE.md files and their imports ---
+CONFIG_FILES=""
+queue=""
+while IFS= read -r p; do [ -f "$p/CLAUDE.md" ] && queue="$queue$p/CLAUDE.md"$'\n'; done <<<"$PROFILES"
+if [ -n "$REPO" ]; then
+  for f in "$REPO/CLAUDE.md" "$REPO/.claude/CLAUDE.md"; do [ -f "$f" ] && queue="$queue$f"$'\n'; done
+fi
+ROOT_MDS=$queue
+visited=$'\n'
+while [ -n "$queue" ]; do
+  f=${queue%%$'\n'*}
+  queue=${queue#*$'\n'}
+  case $visited in *$'\n'"$f"$'\n'*) continue ;; esac
+  visited="$visited$f"$'\n'
+  CONFIG_FILES="$CONFIG_FILES$f"$'\n'
+  case $'\n'"$ROOT_MDS" in
+    *$'\n'"$f"$'\n'*)
+      lines=$(wc -l <"$f" | tr -d ' ')
+      emit CLAUDE_MD "CLAUDE_MD $(disp "$f") $lines"
+      [ "$lines" -gt 400 ] && emit CLAUDE_MD "LARGE_CLAUDE_MD $(disp "$f") $lines" ;;
+  esac
+  while IFS=: read -r n ref; do
+    [ -n "$ref" ] || continue
+    target=$(expand_path "${ref#@}" "$(dirname "$f")")
+    if [ -e "$target" ]; then
+      emit CLAUDE_MD "IMPORT $(disp "$f"):$n -> $(disp "$target") ok"
+      [ -f "$target" ] && queue="$queue$target"$'\n'
+    else
+      emit CLAUDE_MD "BROKEN_IMPORT $(disp "$f"):$n -> $(disp "$target")"
+    fi
+  done < <(grep -noE '^@[^[:space:]]+' "$f")
+done
+
+# --- rules ---
+rule_list="" # name<TAB>display path
+add_rule() { # <kind> <file>
+  emit RULES "RULE $1 $(disp "$2")"
+  CONFIG_FILES="$CONFIG_FILES$2"$'\n'
+  local base=${2##*/}
+  rule_list="$rule_list${base%.*}"$'\t'"$(disp "$2")"$'\n'
+}
+profile_rules="" # rule<TAB>name<TAB>profile
+while IFS= read -r p; do
+  [ -d "$p/rules" ] || continue
+  while IFS= read -r f; do
+    add_rule claude "$f"
+    rel=${f#"$p/rules/"}
+    profile_rules="${profile_rules}rule"$'\t'"${rel%.md}"$'\t'"$(disp "$p")"$'\n'
+  done < <(find -H "$p/rules" -name '*.md')
+done <<<"$PROFILES"
+if [ -n "$REPO" ]; then
+  [ -d "$REPO/.claude/rules" ] && while IFS= read -r f; do add_rule claude "$f"; done < <(find -H "$REPO/.claude/rules" -name '*.md')
+  [ -d "$REPO/.cursor/rules" ] && while IFS= read -r f; do add_rule cursor "$f"; done < <(find -H "$REPO/.cursor/rules" \( -name '*.mdc' -o -name '*.md' \))
+  [ -f "$REPO/AGENTS.md" ] && add_rule agents "$REPO/AGENTS.md"
+  [ -f "$REPO/CONTRIBUTING.md" ] && add_rule contributing "$REPO/CONTRIBUTING.md"
+fi
+while IFS= read -r line; do [ -n "$line" ] && emit RULES "$line"; done < <(
+  printf '%s' "$rule_list" | sort | awk -F'\t' '
+    $1 == prev { files = files " " $2; n++; next }
+    { if (n > 1) print "SAME_RULE_NAME " prev " " files; prev = $1; files = $2; n = 1 }
+    END { if (n > 1) print "SAME_RULE_NAME " prev " " files }')
+
+# --- skills ---
+skill_list="" # name<TAB>checksum<TAB>display path
+profile_skills=""
+while IFS= read -r p; do
+  [ -d "$p/skills" ] || continue
+  for e in "$p"/skills/*; do
+    [ -e "$e" ] || [ -L "$e" ] || continue
+    name=${e##*/}
+    if [ -L "$e" ] && [ ! -e "$e" ]; then
+      emit SKILLS "BROKEN_SKILL_LINK $(disp "$e") -> $(readlink "$e")"
+      continue
+    fi
+    [ -d "$e" ] || continue
+    [ -L "$e" ] && kind=link || kind=dir
+    emit SKILLS "SKILL $(disp "$p") $name $kind"
+    sum=$(cksum <"$e/SKILL.md" 2>/dev/null || echo none)
+    skill_list="$skill_list$name"$'\t'"$sum"$'\t'"$(disp "$e")"$'\n'
+    profile_skills="${profile_skills}skill"$'\t'"$name"$'\t'"$(disp "$p")"$'\n'
+    [ -f "$WORKFLOWS_SKILLS/$name/SKILL.md" ] && emit SKILLS "SAME_AS_WORKFLOWS_SKILL $(disp "$e") workflows:$name"
+  done
+done <<<"$PROFILES"
+while IFS= read -r line; do [ -n "$line" ] && emit SKILLS "$line"; done < <(
+  printf '%s' "$skill_list" | sort | awk -F'\t' '
+    function flush() { if (n > 1 && sums > 1) print "DUPLICATE_SKILL " prev " " paths }
+    $1 != prev { flush(); prev = $1; paths = ""; n = 0; sums = 0; split("", seen) }
+    { paths = paths (n ? " " : "") $3; n++; if (!($2 in seen)) { seen[$2] = 1; sums++ } }
+    END { flush() }')
+
+# --- drift between profiles ---
+drift() { # stdin: kind<TAB>name<TAB>profile
+  sort -u | awk -F'\t' -v all="$ALL_PROFILES" '
+    BEGIN { np = split(all, P, ",") }
+    { k = $1 "\t" $2; if (!(k in cnt)) order[++m] = k; cnt[k]++; has[k "\t" $3] = 1 }
+    END {
+      if (np < 2) exit
+      for (i = 1; i <= m; i++) {
+        k = order[i]; if (cnt[k] >= np) continue
+        pr = ""; ms = ""
+        for (j = 1; j <= np; j++) {
+          if ((k "\t" P[j]) in has) pr = pr (pr == "" ? "" : ",") P[j]
+          else ms = ms (ms == "" ? "" : ",") P[j]
+        }
+        split(k, a, "\t"); print "DRIFT " a[1] " " a[2] " present=" pr " missing=" ms
+      }
+    }'
+}
+DRIFT_INPUT="$profile_rules$profile_skills"
+
+while IFS= read -r line; do [ -n "$line" ] && emit DRIFT "$line"; done < <(printf '%s' "$DRIFT_INPUT" | drift)
+for s in $SECTIONS; do
+  echo "== $s"
+  v="out_$s"
+  printf '%s' "${!v}" | sort
+done
