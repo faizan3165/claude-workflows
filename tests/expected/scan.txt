@@ -23,7 +23,29 @@ SKILL ~/.claude-work dup-skill dir
 SKILL ~/.claude-work my skill dir
 SKILL ~/.claude-work pre-pr dir
 == DRIFT
+DRIFT hook UserPromptSubmit:bash ~/.claude/hooks/missing.sh present=~/.claude missing=~/.claude-work
 DRIFT rule commits present=~/.claude-work missing=~/.claude
 DRIFT skill linked present=~/.claude missing=~/.claude-work
 DRIFT skill my skill present=~/.claude-work missing=~/.claude
 DRIFT skill pre-pr present=~/.claude-work missing=~/.claude
+== PLUGINS
+DUPLICATE_PLUGIN ~/.claude superpowers superpowers@claude-plugins-official,superpowers@other-market
+PLUGIN ~/.claude old@x disabled
+PLUGIN ~/.claude superpowers@claude-plugins-official enabled
+PLUGIN ~/.claude superpowers@other-market enabled
+== HOOKS
+DEAD_HOOK ~/.claude/settings.json UserPromptSubmit ~/.claude/hooks/missing.sh
+HOOK <repo>/.claude/settings.json Stop echo done
+HOOK ~/.claude/settings.json UserPromptSubmit bash ~/.claude/hooks/missing.sh
+== MCP
+MCP <repo>/.mcp.json local-db
+MCP ~/.claude.json openai
+== ROUTING
+LOCAL_IMPORT ~/.claude NOT_INSTALLED_YET
+LOCAL_IMPORT ~/.claude-work NOT_INSTALLED_YET
+MANAGED_BLOCK ~/.claude NOT_INSTALLED_YET
+MANAGED_BLOCK ~/.claude-work NOT_INSTALLED_YET
+ROUTER ~/.claude NOT_INSTALLED_YET
+ROUTER ~/.claude-work NOT_INSTALLED_YET
+ROUTE_HOOK ~/.claude NOT_INSTALLED_YET
+ROUTE_HOOK ~/.claude-work disabled

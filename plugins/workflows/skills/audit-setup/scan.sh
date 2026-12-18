@@ -12,6 +12,13 @@
 #   SKILLS     SKILL <profile> <name> link|dir · BROKEN_SKILL_LINK <path> -> <target>
 #              DUPLICATE_SKILL <name> <paths…> · SAME_AS_WORKFLOWS_SKILL <path> workflows:<name>
 #   DRIFT      DRIFT rule|skill|hook <name> present=<profiles> missing=<profiles>
+#   PLUGINS    PLUGIN <profile> <id> enabled|disabled · DUPLICATE_PLUGIN <profile> <name> <ids>
+#              BAD_JSON <file>
+#   HOOKS      HOOK <settings file> <event> <command> · DEAD_HOOK <settings file> <event> <missing path>
+#   MCP        MCP <file> <server name>
+#   ROUTING    ROUTER|ROUTE_HOOK|MANAGED_BLOCK|LOCAL_IMPORT <profile> <status>; status is ok, missing,
+#              disabled, duplicated or NOT_INSTALLED_YET (running from a clone, plugin not enabled)
+#   Without jq, each JSON-based section prints only NEEDS_JQ <SECTION>.
 set -u
 export LC_ALL=C
 
@@ -30,7 +37,7 @@ while [ $# -gt 0 ]; do
 done
 HOME=${HOME%/}
 
-SECTIONS="PROFILES CLAUDE_MD RULES SKILLS DRIFT"
+SECTIONS="PROFILES CLAUDE_MD RULES SKILLS DRIFT PLUGINS HOOKS MCP ROUTING"
 for s in $SECTIONS; do eval "out_$s="; done
 emit() { local v="out_$1"; printf -v "$v" '%s%s\n' "${!v}" "$2"; }
 
@@ -163,7 +170,7 @@ while IFS= read -r p; do
     [ -d "$e" ] || continue
     [ -L "$e" ] && kind=link || kind=dir
     emit SKILLS "SKILL $(disp "$p") $name $kind"
-    sum=$(cksum <"$e/SKILL.md" 2>/dev/null || echo none)
+    sum=$({ cksum <"$e/SKILL.md"; } 2>/dev/null || echo none)
     skill_list="$skill_list$name"$'\t'"$sum"$'\t'"$(disp "$e")"$'\n'
     profile_skills="${profile_skills}skill"$'\t'"$name"$'\t'"$(disp "$p")"$'\n'
     [ -f "$WORKFLOWS_SKILLS/$name/SKILL.md" ] && emit SKILLS "SAME_AS_WORKFLOWS_SKILL $(disp "$e") workflows:$name"
@@ -195,6 +202,85 @@ drift() { # stdin: kind<TAB>name<TAB>profile
     }'
 }
 DRIFT_INPUT="$profile_rules$profile_skills"
+
+# --- settings JSON: plugins, hooks, MCP servers, routing ---
+HAS_JQ=0
+command -v jq >/dev/null 2>&1 && HAS_JQ=1
+jqr() { [ -f "$1" ] && jq -r "$2" "$1" 2>/dev/null; }
+CLONE_READY=0
+[ -n "$CLONE" ] && [ -f "$CLONE/plugins/workflows/skills/router/SKILL.md" ] && CLONE_READY=1
+
+dead_path() { # <command>: first absolute or home path in it that does not exist
+  case $1 in *CLAUDE_PLUGIN_ROOT*|*CLAUDE_PROJECT_DIR*) return ;; esac
+  local tok
+  for tok in $1; do
+    tok=${tok//\"/}; tok=${tok//\'/}
+    case $tok in '~/'*|'$HOME/'*|'${HOME}/'*|/*) ;; *) continue ;; esac
+    tok=$(expand_path "$tok" /)
+    [ -e "$tok" ] || { disp "$tok"; return; }
+    return
+  done
+}
+
+scan_hooks() { # <settings file> [profile display name]
+  local event cmd miss
+  while IFS=$'\t' read -r event cmd; do
+    [ -n "$event" ] || continue
+    emit HOOKS "HOOK $(disp "$1") $event $cmd"
+    miss=$(dead_path "$cmd")
+    [ -n "$miss" ] && emit HOOKS "DEAD_HOOK $(disp "$1") $event $miss"
+    [ -n "${2:-}" ] && DRIFT_INPUT="${DRIFT_INPUT}hook"$'\t'"$event:$cmd"$'\t'"$2"$'\n'
+  done < <(jqr "$1" '.hooks // {} | to_entries[] | .key as $e | .value[]? | .hooks[]? | select(.type == "command") | "\($e)\t\(.command)"')
+}
+
+if [ "$HAS_JQ" = 1 ]; then
+  json_files=""
+  while IFS= read -r p; do json_files="$json_files$p/settings.json"$'\n'"$p/.claude.json"$'\n'; done <<<"$PROFILES"
+  json_files="$json_files$HOME/.claude.json"$'\n'
+  [ -n "$REPO" ] && json_files="$json_files$REPO/.mcp.json"$'\n'"$REPO/.claude/settings.json"$'\n'"$REPO/.claude/settings.local.json"$'\n'
+  while IFS= read -r f; do
+    [ -f "$f" ] || continue
+    CONFIG_FILES="$CONFIG_FILES$f"$'\n'
+    jq empty "$f" >/dev/null 2>&1 || emit PLUGINS "BAD_JSON $(disp "$f")"
+  done < <(printf '%s' "$json_files" | sort -u)
+
+  while IFS= read -r p; do
+    [ -n "$p" ] || continue
+    pd=$(disp "$p")
+    settings="$p/settings.json"
+    while IFS=$'\t' read -r id on; do
+      [ -n "$id" ] || continue
+      [ "$on" = true ] && emit PLUGINS "PLUGIN $pd $id enabled" || emit PLUGINS "PLUGIN $pd $id disabled"
+    done < <(jqr "$settings" '.enabledPlugins // {} | to_entries[] | "\(.key)\t\(.value)"')
+    while IFS= read -r line; do [ -n "$line" ] && emit PLUGINS "DUPLICATE_PLUGIN $pd $line"; done < <(
+      jqr "$settings" '.enabledPlugins // {} | to_entries[] | select(.value == true) | .key' | sort |
+        awk -F@ '$1 == prev { ids = ids "," $0; n++; next } { if (n > 1) print prev " " ids; prev = $1; ids = $0; n = 1 } END { if (n > 1) print prev " " ids }')
+    scan_hooks "$settings" "$pd"
+    [ "$(jqr "$settings" '.enabledPlugins["workflows@claude-workflows"] // false')" = true ] && installed=1 || installed=0
+    [ "$installed" = 0 ] && [ "$CLONE_READY" = 1 ] && pending=1 || pending=0
+    status() { if [ "$1" = 1 ]; then echo ok; elif [ "$pending" = 1 ]; then echo NOT_INSTALLED_YET; else echo missing; fi; }
+    emit ROUTING "ROUTER $pd $(status "$installed")"
+    if [ "$(jqr "$settings" '.disableAllHooks // false')" = true ]; then
+      emit ROUTING "ROUTE_HOOK $pd disabled"
+    else
+      own=0; jqr "$settings" '.. | .command? // empty' | grep -q route-prompt && own=1
+      [ "$installed" = 1 ] || [ "$own" = 1 ] && emit ROUTING "ROUTE_HOOK $pd ok" || emit ROUTING "ROUTE_HOOK $pd $(status 0)"
+    fi
+    blocks=0; [ -f "$p/CLAUDE.md" ] && blocks=$(grep -c 'claude-workflows:start' "$p/CLAUDE.md")
+    if [ "$blocks" -gt 1 ]; then emit ROUTING "MANAGED_BLOCK $pd duplicated"
+    else emit ROUTING "MANAGED_BLOCK $pd $(status "$blocks")"; fi
+    imported=0; [ -f "$p/CLAUDE.md" ] && grep -q '^@workflows.local.md' "$p/CLAUDE.md" && imported=1
+    emit ROUTING "LOCAL_IMPORT $pd $(status "$imported")"
+  done <<<"$PROFILES"
+  if [ -n "$REPO" ]; then
+    for f in "$REPO/.claude/settings.json" "$REPO/.claude/settings.local.json"; do scan_hooks "$f"; done
+  fi
+  while IFS= read -r f; do
+    while IFS= read -r name; do [ -n "$name" ] && emit MCP "MCP $(disp "$f") $name"; done < <(jqr "$f" '.mcpServers // {} | keys[]')
+  done < <({ while IFS= read -r p; do echo "$p/.claude.json"; done <<<"$PROFILES"; echo "$HOME/.claude.json"; [ -n "$REPO" ] && echo "$REPO/.mcp.json"; } | sort -u)
+else
+  for s in PLUGINS HOOKS MCP ROUTING; do emit "$s" "NEEDS_JQ $s"; done
+fi
 
 while IFS= read -r line; do [ -n "$line" ] && emit DRIFT "$line"; done < <(printf '%s' "$DRIFT_INPUT" | drift)
 for s in $SECTIONS; do

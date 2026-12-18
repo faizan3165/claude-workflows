@@ -18,4 +18,14 @@ if diff -u tests/expected/scan.txt <(printf '%s\n' "$out1"); then ok "output mat
 [ "$out1" = "$out2" ] && ok "two runs are identical" || bad "two runs differ"
 no_secrets "scan" "$out1"
 
+NOJQ=$(mktemp -d)
+for t in bash dirname sed sort paste grep wc tr find readlink cksum awk git cat head cut; do ln -s "$(command -v "$t")" "$NOJQ/$t"; done
+out=$(PATH=$NOJQ scan --repo "$ROOT/tests/fixtures/repo" --clone "$ROOT"); code=$?
+rm -rf "$NOJQ"
+[ "$code" = 0 ] && ok "without jq: exits 0" || bad "without jq: exit $code"
+for s in PLUGINS HOOKS MCP ROUTING; do
+  case $out in *"NEEDS_JQ $s"*) ok "without jq: NEEDS_JQ $s" ;; *) bad "without jq: no NEEDS_JQ $s" ;; esac
+done
+case $out in *"CLAUDE_MD ~/.claude/CLAUDE.md 3"*) ok "without jq: CLAUDE_MD still scanned" ;; *) bad "without jq: CLAUDE_MD missing" ;; esac
+
 exit $fail
