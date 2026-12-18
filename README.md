@@ -27,7 +27,7 @@ Restart Claude Code afterwards. Re-run the same two commands to update.
 
 | Skill / agent | What it does |
 |---|---|
-| `workflows:router` | Maps plain requests (debug, build, review, ship, UI, explain, diagram, plan) to skill chains, so you never type skill names |
+| `workflows:router` | Maps plain requests (debug, build, review, ship, UI, explain, diagram, plan) to skill chains, so you never type skill names. A prompt hook shipped with the plugin reminds Claude to route every prompt and open its reply with `Workflow: <name>` |
 | `workflows:pre-pr` | The full gate: scope → hygiene (secrets, debug leftovers, local files) → the repo's own format/lint/typecheck/test/build commands, discovered from its docs, CI, task runner and hooks, with failures checked against the base branch → test coverage → migrations → code review and parallel review agents → security, UI and rules passes → blast radius → live test → a ready/not-ready report |
 | `workflows:design-workflow` | One lead and one critic per design task. impeccable leads product UI, taste-skill leads landing pages, ui-ux-pro-max is the reference library, and the project's tokens and DESIGN.md win |
 | `workflows:codebase-map` | How to use graphify on a project: build once, query instead of re-reading, keep it fresh, keep it out of git |
@@ -61,6 +61,7 @@ Restart Claude Code afterwards. Re-run the same two commands to update.
 - **The repo's rules win.** A project's own `CLAUDE.md`, `AGENTS.md`, `.claude/rules/`, `.cursor/rules/` or `CONTRIBUTING.md` overrides these defaults: base branch, gate commands, push policy, conventions.
 - **The gate never invents commands.** It runs what the repo already uses, reports missing tools instead of skipping them, and never weakens configs or uses `--no-verify`.
 - **Asks before pushing** unless a repo's rules pre-approve it.
+- **Routes every prompt.** The plugin's `UserPromptSubmit` hook adds a one-line routing reminder to each plain prompt (slash commands are skipped), so routing doesn't fade in long sessions. Turn it off with `/hooks` or by disabling the plugin.
 - **Lean on purpose.** Process skills (brainstorming, plans, TDD) only run for real feature work, not for questions or small fixes.
 
 ## Make it yours
