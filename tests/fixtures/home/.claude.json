@@ -1,0 +1,8 @@
+{
+  "mcpServers": {
+    "openai": {
+      "command": "npx",
+      "env": { "OPENAI_API_KEY": "sk-FAKEFAKEFAKEFAKEFAKEFAKE" }
+    }
+  }
+}

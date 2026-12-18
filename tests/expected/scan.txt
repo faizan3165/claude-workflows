@@ -1,0 +1,29 @@
+== PROFILES
+ALIAS ~/.zshrc:1 claude-work -> ~/.claude-work
+PROFILE ~/.claude active
+PROFILE ~/.claude-work inactive
+== CLAUDE_MD
+BROKEN_IMPORT ~/.claude/CLAUDE.md:2 -> ~/.claude/gone.md
+CLAUDE_MD <repo>/CLAUDE.md 1
+CLAUDE_MD ~/.claude-work/CLAUDE.md 1
+CLAUDE_MD ~/.claude/CLAUDE.md 3
+IMPORT ~/.claude-work/CLAUDE.md:1 -> ~/.claude/CLAUDE.md ok
+IMPORT ~/.claude/CLAUDE.md:3 -> ~/.claude/rules.md ok
+== RULES
+RULE claude ~/.claude-work/rules/commits.md
+RULE cursor <repo>/.cursor/rules/commits.mdc
+SAME_RULE_NAME commits <repo>/.cursor/rules/commits.mdc ~/.claude-work/rules/commits.md
+== SKILLS
+BROKEN_SKILL_LINK ~/.claude/skills/broken -> /nonexistent-claude-workflows-fixture
+DUPLICATE_SKILL dup-skill ~/.claude-work/skills/dup-skill ~/.claude/skills/dup-skill
+SAME_AS_WORKFLOWS_SKILL ~/.claude-work/skills/pre-pr workflows:pre-pr
+SKILL ~/.claude dup-skill dir
+SKILL ~/.claude linked link
+SKILL ~/.claude-work dup-skill dir
+SKILL ~/.claude-work my skill dir
+SKILL ~/.claude-work pre-pr dir
+== DRIFT
+DRIFT rule commits present=~/.claude-work missing=~/.claude
+DRIFT skill linked present=~/.claude missing=~/.claude-work
+DRIFT skill my skill present=~/.claude-work missing=~/.claude
+DRIFT skill pre-pr present=~/.claude-work missing=~/.claude
