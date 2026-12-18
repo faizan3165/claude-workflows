@@ -26,8 +26,8 @@ SKILL ~/.claude-work pre-pr dir
 DRIFT hook UserPromptSubmit:bash ~/.claude/hooks/missing.sh present=~/.claude missing=~/.claude-work
 DRIFT rule commits present=~/.claude-work missing=~/.claude
 DRIFT skill linked present=~/.claude missing=~/.claude-work
-DRIFT skill my skill present=~/.claude-work missing=~/.claude
 DRIFT skill pre-pr present=~/.claude-work missing=~/.claude
+MUTED DRIFT skill my skill
 == PLUGINS
 DUPLICATE_PLUGIN ~/.claude superpowers superpowers@claude-plugins-official,superpowers@other-market
 PLUGIN ~/.claude old@x disabled
@@ -49,3 +49,21 @@ ROUTER ~/.claude NOT_INSTALLED_YET
 ROUTER ~/.claude-work NOT_INSTALLED_YET
 ROUTE_HOOK ~/.claude NOT_INSTALLED_YET
 ROUTE_HOOK ~/.claude-work disabled
+== SECRETS
+SECRET <repo>/HANDOFF.md:1 assignment untracked
+SECRET <repo>/HANDOFF.md:2 url_credentials untracked
+SECRET ~/.claude-work/rules/commits.md:3 anthropic_or_openai untracked
+SECRET ~/.claude.json:5 anthropic_or_openai untracked
+SECRET ~/.claude/settings.json:3 assignment untracked
+== SUMMARY
+COUNT BROKEN_IMPORT 1
+COUNT BROKEN_SKILL_LINK 1
+COUNT DEAD_HOOK 1
+COUNT DRIFT 4
+COUNT DUPLICATE_PLUGIN 1
+COUNT DUPLICATE_SKILL 1
+COUNT MUTED 1
+COUNT ROUTING 1
+COUNT SAME_AS_WORKFLOWS_SKILL 1
+COUNT SAME_RULE_NAME 1
+COUNT SECRET 5

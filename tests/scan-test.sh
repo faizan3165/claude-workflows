@@ -28,4 +28,13 @@ for s in PLUGINS HOOKS MCP ROUTING; do
 done
 case $out in *"CLAUDE_MD ~/.claude/CLAUDE.md 3"*) ok "without jq: CLAUDE_MD still scanned" ;; *) bad "without jq: CLAUDE_MD missing" ;; esac
 
+for f in "$H/.claude/settings.json" "$H/.claude.json" "$H/.claude-work/rules/commits.md" "$ROOT/tests/fixtures/repo/HANDOFF.md"; do
+  shown=$(scan show "$f")
+  no_secrets "show ${f#"$ROOT"/}" "$shown"
+  case $shown in *'[REDACTED:'*) ok "show ${f#"$ROOT"/} marks what it hid" ;; *) bad "show ${f#"$ROOT"/} masked nothing" ;; esac
+done
+[ "$(scan show "$H/.claude-work/rules/commits.md" | grep -o '\[REDACTED:' | wc -l | tr -d ' ')" = 2 ] && ok "show masks both secrets on one line" || bad "show missed a secret on a shared line"
+scan show "$H/nope" >/dev/null 2>&1; [ $? = 2 ] && ok "show of a missing file exits 2" || bad "show of a missing file did not exit 2"
+case $out1 in *gone-skill*) bad "a stale decision printed a line" ;; *) ok "a stale decision prints nothing" ;; esac
+
 exit $fail

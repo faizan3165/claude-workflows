@@ -18,9 +18,39 @@
 #   MCP        MCP <file> <server name>
 #   ROUTING    ROUTER|ROUTE_HOOK|MANAGED_BLOCK|LOCAL_IMPORT <profile> <status>; status is ok, missing,
 #              disabled, duplicated or NOT_INSTALLED_YET (running from a clone, plugin not enabled)
+#   SECRETS    SECRET <file>:<line> <kind> tracked|untracked (tracked = committed in the git repo rooted there)
+#   SUMMARY    COUNT <CODE> <n> per finding code, COUNT ROUTING <n>, COUNT MUTED <n>
 #   Without jq, each JSON-based section prints only NEEDS_JQ <SECTION>.
+#   A line "<CODE> <subject>  # reason, date" in any profile's workflows.audit-decisions turns a
+#   finding that starts with "<CODE> <subject>" into "MUTED <CODE> <subject>".
 set -u
 export LC_ALL=C
+
+KW='([Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy])'
+Q="[\"']"
+SECRET_KINDS="anthropic_or_openai github aws slack url_credentials assignment"
+re_anthropic_or_openai='(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}'
+re_github='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
+re_aws='AKIA[0-9A-Z]{16}'
+re_slack='xox[abpr]-[A-Za-z0-9-]{10,}'
+re_url_credentials="://[^/[:space:]:@\"']+:[^/[:space:]@\"']+@"
+re_assignment="$KW$Q?[[:space:]]*[:=][[:space:]]*$Q?[^[:space:]\"',]{6,}"
+
+mask() {
+  sed -E \
+    -e "s/($KW$Q?[[:space:]]*[:=][[:space:]]*$Q?)[^[:space:]\"',]{6,}/\\1[REDACTED:assignment]/g" \
+    -e "s#(://[^/[:space:]:@\"']+:)[^/[:space:]@\"']+@#\\1[REDACTED:url_credentials]@#g" \
+    -e "s/(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/\\1[REDACTED:anthropic_or_openai]/g" \
+    -e "s/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/[REDACTED:github]/g" \
+    -e "s/AKIA[0-9A-Z]{16}/[REDACTED:aws]/g" \
+    -e "s/xox[abpr]-[A-Za-z0-9-]{10,}/[REDACTED:slack]/g"
+}
+
+if [ "${1:-}" = show ]; then
+  [ -f "${2:-}" ] || { echo "no such file: ${2:-}" >&2; exit 2; }
+  mask <"$2"
+  exit 0
+fi
 
 SELF_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
 WORKFLOWS_SKILLS=$(dirname "$SELF_DIR")
@@ -37,7 +67,7 @@ while [ $# -gt 0 ]; do
 done
 HOME=${HOME%/}
 
-SECTIONS="PROFILES CLAUDE_MD RULES SKILLS DRIFT PLUGINS HOOKS MCP ROUTING"
+SECTIONS="PROFILES CLAUDE_MD RULES SKILLS DRIFT PLUGINS HOOKS MCP ROUTING SECRETS"
 for s in $SECTIONS; do eval "out_$s="; done
 emit() { local v="out_$1"; printf -v "$v" '%s%s\n' "${!v}" "$2"; }
 
@@ -233,16 +263,18 @@ scan_hooks() { # <settings file> [profile display name]
   done < <(jqr "$1" '.hooks // {} | to_entries[] | .key as $e | .value[]? | .hooks[]? | select(.type == "command") | "\($e)\t\(.command)"')
 }
 
+json_files=""
+while IFS= read -r p; do json_files="$json_files$p/settings.json"$'\n'"$p/.claude.json"$'\n'; done <<<"$PROFILES"
+json_files="$json_files$HOME/.claude.json"$'\n'
+[ -n "$REPO" ] && json_files="$json_files$REPO/.mcp.json"$'\n'"$REPO/.claude/settings.json"$'\n'"$REPO/.claude/settings.local.json"$'\n'
+json_files=$(printf '%s' "$json_files" | sort -u)
+while IFS= read -r f; do [ -f "$f" ] && CONFIG_FILES="$CONFIG_FILES$f"$'\n'; done <<<"$json_files"
+
 if [ "$HAS_JQ" = 1 ]; then
-  json_files=""
-  while IFS= read -r p; do json_files="$json_files$p/settings.json"$'\n'"$p/.claude.json"$'\n'; done <<<"$PROFILES"
-  json_files="$json_files$HOME/.claude.json"$'\n'
-  [ -n "$REPO" ] && json_files="$json_files$REPO/.mcp.json"$'\n'"$REPO/.claude/settings.json"$'\n'"$REPO/.claude/settings.local.json"$'\n'
   while IFS= read -r f; do
     [ -f "$f" ] || continue
-    CONFIG_FILES="$CONFIG_FILES$f"$'\n'
     jq empty "$f" >/dev/null 2>&1 || emit PLUGINS "BAD_JSON $(disp "$f")"
-  done < <(printf '%s' "$json_files" | sort -u)
+  done <<<"$json_files"
 
   while IFS= read -r p; do
     [ -n "$p" ] || continue
@@ -283,8 +315,67 @@ else
 fi
 
 while IFS= read -r line; do [ -n "$line" ] && emit DRIFT "$line"; done < <(printf '%s' "$DRIFT_INPUT" | drift)
-for s in $SECTIONS; do
+
+# --- secrets (file, line and kind only) ---
+root_of() { # <file>: the folder whose git repo decides "tracked"
+  if [ -n "$REPO" ]; then case $1 in "$REPO"/*) echo "$REPO"; return ;; esac; fi
+  local p
+  while IFS= read -r p; do case $1 in "$p"/*) echo "$p"; return ;; esac; done <<<"$PROFILES"
+  echo "$HOME"
+}
+is_tracked() { # <root> <file>
+  local top
+  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
+  [ "$top" = "$(cd "$1" && pwd -P)" ] || return 1
+  git -C "$1" ls-files --error-unmatch -- "$2" >/dev/null 2>&1
+}
+[ -n "$REPO" ] && for f in "$REPO"/*.md; do [ -f "$f" ] && CONFIG_FILES="$CONFIG_FILES$f"$'\n'; done
+while IFS= read -r f; do
+  [ -f "$f" ] || continue
+  seen=" "
+  for kind in $SECRET_KINDS; do
+    re="re_$kind"
+    while IFS= read -r n; do
+      case $seen in *" $n "*) continue ;; esac
+      seen="$seen$n "
+      is_tracked "$(root_of "$f")" "$f" && t=tracked || t=untracked
+      emit SECRETS "SECRET $(disp "$f"):$n $kind $t"
+    done < <(grep -nE -e "${!re}" "$f" | cut -d: -f1)
+  done
+done < <(printf '%s' "$CONFIG_FILES" | sort -u)
+
+# --- remembered decisions, then print ---
+DECISIONS=$(while IFS= read -r p; do
+  [ -f "$p/workflows.audit-decisions" ] && grep -vE '^[[:space:]]*(#|$)' "$p/workflows.audit-decisions" | sed -E 's/[[:space:]]+#.*$//; s/[[:space:]]+$//'
+done <<<"$PROFILES" | sort -u)
+
+apply_decisions() {
+  local line d
+  while IFS= read -r line; do
+    [ -n "$line" ] || continue
+    if [ -n "$DECISIONS" ]; then
+      while IFS= read -r d; do
+        case $line in "$d"|"$d "*) line="MUTED $d"; break ;; esac
+      done <<<"$DECISIONS"
+    fi
+    printf '%s\n' "$line"
+  done
+}
+
+FINDING_CODES="BROKEN_IMPORT LARGE_CLAUDE_MD SAME_RULE_NAME BROKEN_SKILL_LINK DUPLICATE_SKILL SAME_AS_WORKFLOWS_SKILL DRIFT BAD_JSON DUPLICATE_PLUGIN DEAD_HOOK SECRET"
+report=$(for s in $SECTIONS; do
   echo "== $s"
   v="out_$s"
-  printf '%s' "${!v}" | sort
-done
+  printf '%s' "${!v}" | apply_decisions | sort
+done)
+{
+  printf '%s\n' "$report"
+  echo "== SUMMARY"
+  printf '%s\n' "$report" | awk -v codes="$FINDING_CODES" '
+    BEGIN { n = split(codes, C, " "); for (i = 1; i <= n; i++) want[C[i]] = 1 }
+    /^== / { sec = $2; next }
+    $1 == "MUTED" { muted++; next }
+    $1 in want { c[$1]++ }
+    sec == "ROUTING" && ($NF == "missing" || $NF == "disabled" || $NF == "duplicated") { c["ROUTING"]++ }
+    END { for (k in c) print "COUNT " k " " c[k]; print "COUNT MUTED " muted + 0 }' | sort
+} | mask
