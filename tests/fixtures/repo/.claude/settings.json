@@ -1,3 +1,12 @@
 {
-  "hooks": { "Stop": [ { "hooks": [ { "type": "command", "command": "echo done" } ] } ] }
+  "hooks": {
+    "Stop": [
+      { "hooks": [
+        { "type": "command", "command": "echo done" },
+        { "type": "command", "command": "OPENAI_KEY=FAKEhookKEY12345 node x.js" },
+        { "type": "command", "command": "bash \"$HOME/hooks dir/ok.sh\"" },
+        { "type": "command", "command": "if true; then\n  bash /nonexistent-hook-dir/x.sh\nfi" }
+      ] }
+    ]
+  }
 }

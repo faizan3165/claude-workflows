@@ -77,7 +77,7 @@ Restart Claude Code, then talk in plain words. For example:
 
 ## Updating later
 
-Re-run steps 2 and 5. The installer updates the plugins and skills in place and rewrites only its own `CLAUDE.md` block.
+Re-run steps 2 and 6. The installer updates the plugins and skills in place and rewrites only its own `CLAUDE.md` block.
 
 ## Uninstalling
 

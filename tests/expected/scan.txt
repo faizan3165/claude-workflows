@@ -1,5 +1,7 @@
 == PROFILES
 ALIAS ~/.zshrc:1 claude-work -> ~/.claude-work
+ALIAS ~/.zshrc:2 claude-my -> ~/My Claude
+ALIAS ~/.zshrc:3 export -> ?
 PROFILE ~/.claude active
 PROFILE ~/.claude-work inactive
 == CLAUDE_MD
@@ -34,8 +36,12 @@ PLUGIN ~/.claude old@x disabled
 PLUGIN ~/.claude superpowers@claude-plugins-official enabled
 PLUGIN ~/.claude superpowers@other-market enabled
 == HOOKS
+DEAD_HOOK <repo>/.claude/settings.json Stop /nonexistent-hook-dir/x.sh
 DEAD_HOOK ~/.claude/settings.json UserPromptSubmit ~/.claude/hooks/missing.sh
+HOOK <repo>/.claude/settings.json Stop OPENAI_KEY=[REDACTED:assignment]
+HOOK <repo>/.claude/settings.json Stop bash "$HOME/hooks dir/ok.sh"
 HOOK <repo>/.claude/settings.json Stop echo done
+HOOK <repo>/.claude/settings.json Stop if true; then   bash /nonexistent-hook-dir/x.sh fi
 HOOK ~/.claude/settings.json UserPromptSubmit bash ~/.claude/hooks/missing.sh
 == MCP
 MCP <repo>/.mcp.json local-db
@@ -50,15 +56,24 @@ ROUTER ~/.claude-work NOT_INSTALLED_YET
 ROUTE_HOOK ~/.claude NOT_INSTALLED_YET
 ROUTE_HOOK ~/.claude-work disabled
 == SECRETS
+SECRET <repo>/.claude/settings.json:6 assignment untracked
 SECRET <repo>/HANDOFF.md:1 assignment untracked
 SECRET <repo>/HANDOFF.md:2 url_credentials untracked
+SECRET <repo>/secret-shapes.md:1 assignment untracked
+SECRET <repo>/secret-shapes.md:2 stripe untracked
+SECRET <repo>/secret-shapes.md:3 assignment untracked
+SECRET <repo>/secret-shapes.md:4 bearer_token untracked
+SECRET <repo>/secret-shapes.md:5 google untracked
+SECRET <repo>/secret-shapes.md:6 bearer_token untracked
+SECRET <repo>/secret-shapes.md:7 assignment untracked
+SECRET <repo>/secret-shapes.md:8 private_key untracked
 SECRET ~/.claude-work/rules/commits.md:3 anthropic_or_openai untracked
 SECRET ~/.claude.json:5 anthropic_or_openai untracked
 SECRET ~/.claude/settings.json:3 assignment untracked
 == SUMMARY
 COUNT BROKEN_IMPORT 1
 COUNT BROKEN_SKILL_LINK 1
-COUNT DEAD_HOOK 1
+COUNT DEAD_HOOK 2
 COUNT DRIFT 4
 COUNT DUPLICATE_PLUGIN 1
 COUNT DUPLICATE_SKILL 1
@@ -66,4 +81,4 @@ COUNT MUTED 1
 COUNT ROUTING 1
 COUNT SAME_AS_WORKFLOWS_SKILL 1
 COUNT SAME_RULE_NAME 1
-COUNT SECRET 5
+COUNT SECRET 14

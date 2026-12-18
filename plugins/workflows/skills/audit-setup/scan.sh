@@ -18,32 +18,54 @@
 #   MCP        MCP <file> <server name>
 #   ROUTING    ROUTER|ROUTE_HOOK|MANAGED_BLOCK|LOCAL_IMPORT <profile> <status>; status is ok, missing,
 #              disabled, duplicated or NOT_INSTALLED_YET (running from a clone, plugin not enabled)
-#   SECRETS    SECRET <file>:<line> <kind> tracked|untracked (tracked = committed in the git repo rooted there)
+#   SECRETS    SECRET <file>:<line> <kind> tracked|untracked (tracked = committed in a git repo, symlinks followed)
 #   SUMMARY    COUNT <CODE> <n> per finding code, COUNT ROUTING <n>, COUNT MUTED <n>
 #   Without jq, each JSON-based section prints only NEEDS_JQ <SECTION>.
-#   A line "<CODE> <subject>  # reason, date" in any profile's workflows.audit-decisions turns a
-#   finding that starts with "<CODE> <subject>" into "MUTED <CODE> <subject>".
+#   A line "<CODE> <subject>  # reason, date" in any profile's workflows.audit-decisions turns the
+#   finding "<CODE> <subject>", "<CODE> <subject> <status>" or "<CODE> <subject> present=…" into
+#   "MUTED <CODE> <subject>". SECRET findings are never muted.
 set -u
 export LC_ALL=C
 
-KW='([Pp][Aa][Ss][Ss][Ww][Oo][Rr][Dd]|[Pp][Aa][Ss][Ss][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy])'
-Q="[\"']"
-SECRET_KINDS="anthropic_or_openai github aws slack url_credentials assignment"
+# A name holding a secret: one of these words, any case, ending the name or followed by _ . or -
+# (so outputTokens and compass are not secrets).
+NAME='[A-Za-z0-9_.-]*([Pp][Aa][Ss][Ss]([Ww][Oo][Rr][Dd]|[Ww][Dd])?|[Pp][Ww][Dd]|[Ss][Ee][Cc][Rr][Ee][Tt]|[Tt][Oo][Kk][Ee][Nn]|[Aa][Pp][Ii][_-]?[Kk][Ee][Yy]|[Aa][Cc][Cc][Ee][Ss][Ss][_-]?[Kk][Ee][Yy]|[Pp][Rr][Ii][Vv][Aa][Tt][Ee][_-]?[Kk][Ee][Yy]|[Aa][Uu][Tt][Hh][Oo][Rr][Ii][Zz][Aa][Tt][Ii][Oo][Nn]|[Cc][Rr][Ee][Dd][Ee][Nn][Tt][Ii][Aa][Ll][Ss]?|[_-][Kk][Ee][Yy])([_.-][A-Za-z0-9_.-]*)?'
+SEP="[\"']?[[:space:]]*[:=][[:space:]]*"
+# Values starting with these are references or paths, not secrets: ${VAR}, $VAR, <placeholder>, [REDACTED…], /path, ~/path.
+NOT_START='$<[/~'
+DQ="\"[^\"$NOT_START][^\"]{5,}\""
+SQ="'[^'$NOT_START][^']{5,}'"
+BARE="[^[:space:]\"'${NOT_START}0-9{(][^]},[:space:]]{5,}"
+SECRET_KINDS="anthropic_or_openai stripe github aws google slack private_key bearer_token url_credentials assignment"
 re_anthropic_or_openai='(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}'
+re_stripe='[sr]k_(live|test)_[A-Za-z0-9]{10,}'
 re_github='gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}'
 re_aws='AKIA[0-9A-Z]{16}'
+re_google='AIza[0-9A-Za-z_-]{30,}'
 re_slack='xox[abpr]-[A-Za-z0-9-]{10,}'
+re_private_key='-----BEGIN [A-Z ]*PRIVATE KEY-----'
+re_bearer_token='[Bb]earer[[:space:]]+[A-Za-z0-9._~+/=-]{8,}'
 re_url_credentials="://[^/[:space:]:@\"']+:[^/[:space:]@\"']+@"
-re_assignment="$KW$Q?[[:space:]]*[:=][[:space:]]*$Q?[^[:space:]\"',]{6,}"
+re_assignment="$NAME$SEP($DQ|$SQ|$BARE)"
 
 mask() {
   sed -E \
-    -e "s/($KW$Q?[[:space:]]*[:=][[:space:]]*$Q?)[^[:space:]\"',]{6,}/\\1[REDACTED:assignment]/g" \
+    -e "s#-----BEGIN [A-Z ]*PRIVATE KEY-----.*-----END [A-Z ]*PRIVATE KEY-----#[REDACTED:private_key]#g" \
+    -e "/-----BEGIN [A-Z ]*PRIVATE KEY-----/,/-----END [A-Z ]*PRIVATE KEY-----/{" \
+    -e "/-----BEGIN [A-Z ]*PRIVATE KEY-----/!d" \
+    -e "s#-----BEGIN [A-Z ]*PRIVATE KEY-----.*#[REDACTED:private_key]#" \
+    -e "}" \
+    -e "s#($NAME$SEP\")[^\"$NOT_START][^\"]{5,}\"#\\1[REDACTED:assignment]\"#g" \
+    -e "s#($NAME$SEP')[^'$NOT_START][^']{5,}'#\\1[REDACTED:assignment]'#g" \
+    -e "s#($NAME$SEP)$BARE.*#\\1[REDACTED:assignment]#" \
+    -e "s#([Bb]earer[[:space:]]+)[A-Za-z0-9._~+/=-]{8,}#\\1[REDACTED:bearer_token]#g" \
     -e "s#(://[^/[:space:]:@\"']+:)[^/[:space:]@\"']+@#\\1[REDACTED:url_credentials]@#g" \
-    -e "s/(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}/\\1[REDACTED:anthropic_or_openai]/g" \
-    -e "s/gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}/[REDACTED:github]/g" \
-    -e "s/AKIA[0-9A-Z]{16}/[REDACTED:aws]/g" \
-    -e "s/xox[abpr]-[A-Za-z0-9-]{10,}/[REDACTED:slack]/g"
+    -e "s#(^|[^A-Za-z0-9])sk-[A-Za-z0-9_-]{20,}#\\1[REDACTED:anthropic_or_openai]#g" \
+    -e "s#[sr]k_(live|test)_[A-Za-z0-9]{10,}#[REDACTED:stripe]#g" \
+    -e "s#gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}#[REDACTED:github]#g" \
+    -e "s#AKIA[0-9A-Z]{16}#[REDACTED:aws]#g" \
+    -e "s#AIza[0-9A-Za-z_-]{30,}#[REDACTED:google]#g" \
+    -e "s#xox[abpr]-[A-Za-z0-9-]{10,}#[REDACTED:slack]#g"
 }
 
 if [ "${1:-}" = show ]; then
@@ -59,8 +81,11 @@ case $WORKFLOWS_SKILLS in */plugins/workflows/skills) CLONE=${WORKFLOWS_SKILLS%/
 
 while [ $# -gt 0 ]; do
   case $1 in
-    --repo) REPO=$(cd "$2" && pwd); shift 2 ;;
-    --clone) CLONE=$(cd "$2" && pwd); shift 2 ;;
+    --repo|--clone)
+      [ $# -ge 2 ] || { echo "$1 needs a folder" >&2; exit 2; }
+      dir=$(cd "$2" 2>/dev/null && pwd) || { echo "no such folder: $2" >&2; exit 2; }
+      [ "$1" = --repo ] && REPO=$dir || CLONE=$dir
+      shift 2 ;;
     -h|--help) sed -n '2,4p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
@@ -118,8 +143,9 @@ for rc in .zshrc .bashrc .bash_profile .zprofile .profile; do
       *export\ *) name=export ;;
       *'()'*) name=$(printf '%s' "$text" | sed -E 's/^[[:space:]]*(function[[:space:]]+)?([^([:space:]]+).*/\2/') ;;
     esac
-    dir=$(printf '%s' "$text" | sed -E "s/.*CLAUDE_CONFIG_DIR=[\"']?([^\"' ;]+).*/\1/")
-    emit PROFILES "ALIAS ~/$rc:$n $name -> $(disp "$(expand_path "$dir" "$HOME")")"
+    dir=$(printf '%s' "$text" | sed -nE "s/.*CLAUDE_CONFIG_DIR=(\"([^\"]*)\"|'([^']*)'|([^\"' ;]+)).*/\\2\\3\\4/p")
+    [ -n "$dir" ] && dir=$(disp "$(expand_path "$dir" "$HOME")") || dir="?"
+    emit PROFILES "ALIAS ~/$rc:$n $name -> $dir"
   done < <(grep -n 'CLAUDE_CONFIG_DIR=' "$HOME/$rc")
 done
 
@@ -243,12 +269,26 @@ CLONE_READY=0
 dead_path() { # <command>: first absolute or home path in it that does not exist
   case $1 in *CLAUDE_PLUGIN_ROOT*|*CLAUDE_PROJECT_DIR*) return ;; esac
   local tok
-  for tok in $1; do
-    tok=${tok//\"/}; tok=${tok//\'/}
+  while IFS= read -r tok; do
+    tok=${tok#[\"\']}; tok=${tok%[\"\']}
     case $tok in '~/'*|'$HOME/'*|'${HOME}/'*|/*) ;; *) continue ;; esac
     tok=$(expand_path "$tok" /)
-    [ -e "$tok" ] || { disp "$tok"; return; }
+    [ -e "$tok" ] || disp "$tok"
     return
+  done < <(printf '%s\n' "$1" | grep -oE "\"[^\"]*\"|'[^']*'|[^[:space:]]+")
+}
+
+md_closure() { # <CLAUDE.md>: it plus every file it imports, recursively
+  local todo="$1"$'\n' done_=$'\n' f ref target
+  while [ -n "$todo" ]; do
+    f=${todo%%$'\n'*}; todo=${todo#*$'\n'}
+    case $done_ in *$'\n'"$f"$'\n'*) continue ;; esac
+    done_="$done_$f"$'\n'
+    printf '%s\n' "$f"
+    while IFS=: read -r _ ref; do
+      target=$(expand_path "${ref#@}" "$(dirname "$f")")
+      [ -f "$target" ] && todo="$todo$target"$'\n'
+    done < <(grep -noE '^@[^[:space:]]+' "$f")
   done
 }
 
@@ -260,7 +300,7 @@ scan_hooks() { # <settings file> [profile display name]
     miss=$(dead_path "$cmd")
     [ -n "$miss" ] && emit HOOKS "DEAD_HOOK $(disp "$1") $event $miss"
     [ -n "${2:-}" ] && DRIFT_INPUT="${DRIFT_INPUT}hook"$'\t'"$event:$cmd"$'\t'"$2"$'\n'
-  done < <(jqr "$1" '.hooks // {} | to_entries[] | .key as $e | .value[]? | .hooks[]? | select(.type == "command") | "\($e)\t\(.command)"')
+  done < <(jqr "$1" '.hooks // {} | to_entries[] | .key as $e | .value[]? | .hooks[]? | select(.type == "command") | "\($e)\t\(.command | gsub("[\n\t]+"; " "))"')
 }
 
 json_files=""
@@ -296,12 +336,19 @@ if [ "$HAS_JQ" = 1 ]; then
       emit ROUTING "ROUTE_HOOK $pd disabled"
     else
       own=0; jqr "$settings" '.. | .command? // empty' | grep -q route-prompt && own=1
-      [ "$installed" = 1 ] || [ "$own" = 1 ] && emit ROUTING "ROUTE_HOOK $pd ok" || emit ROUTING "ROUTE_HOOK $pd $(status 0)"
+      if [ "$installed" = 1 ] && [ "$own" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd duplicated"
+      elif [ "$installed" = 1 ] || [ "$own" = 1 ]; then emit ROUTING "ROUTE_HOOK $pd ok"
+      else emit ROUTING "ROUTE_HOOK $pd $(status 0)"; fi
     fi
-    blocks=0; [ -f "$p/CLAUDE.md" ] && blocks=$(grep -c 'claude-workflows:start' "$p/CLAUDE.md")
+    blocks=0 imported=0
+    if [ -f "$p/CLAUDE.md" ]; then
+      while IFS= read -r f; do
+        blocks=$((blocks + $(grep -c 'claude-workflows:start' "$f")))
+        grep -q '^@workflows.local.md' "$f" && imported=1
+      done < <(md_closure "$p/CLAUDE.md")
+    fi
     if [ "$blocks" -gt 1 ]; then emit ROUTING "MANAGED_BLOCK $pd duplicated"
     else emit ROUTING "MANAGED_BLOCK $pd $(status "$blocks")"; fi
-    imported=0; [ -f "$p/CLAUDE.md" ] && grep -q '^@workflows.local.md' "$p/CLAUDE.md" && imported=1
     emit ROUTING "LOCAL_IMPORT $pd $(status "$imported")"
   done <<<"$PROFILES"
   if [ -n "$REPO" ]; then
@@ -317,17 +364,15 @@ fi
 while IFS= read -r line; do [ -n "$line" ] && emit DRIFT "$line"; done < <(printf '%s' "$DRIFT_INPUT" | drift)
 
 # --- secrets (file, line and kind only) ---
-root_of() { # <file>: the folder whose git repo decides "tracked"
-  if [ -n "$REPO" ]; then case $1 in "$REPO"/*) echo "$REPO"; return ;; esac; fi
-  local p
-  while IFS= read -r p; do case $1 in "$p"/*) echo "$p"; return ;; esac; done <<<"$PROFILES"
-  echo "$HOME"
-}
-is_tracked() { # <root> <file>
-  local top
-  top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) || return 1
-  [ "$top" = "$(cd "$1" && pwd -P)" ] || return 1
-  git -C "$1" ls-files --error-unmatch -- "$2" >/dev/null 2>&1
+is_tracked() { # <file>: committed in whatever git repo really holds it, following symlinks
+  local f=$1 n=0 link dir
+  while [ -L "$f" ] && [ $n -lt 20 ]; do
+    link=$(readlink "$f")
+    case $link in /*) f=$link ;; *) f=$(dirname "$f")/$link ;; esac
+    n=$((n + 1))
+  done
+  dir=$(cd -P "$(dirname "$f")" 2>/dev/null && pwd) || return 1
+  git -C "$dir" ls-files --error-unmatch -- "${f##*/}" >/dev/null 2>&1
 }
 [ -n "$REPO" ] && for f in "$REPO"/*.md; do [ -f "$f" ] && CONFIG_FILES="$CONFIG_FILES$f"$'\n'; done
 while IFS= read -r f; do
@@ -338,7 +383,7 @@ while IFS= read -r f; do
     while IFS= read -r n; do
       case $seen in *" $n "*) continue ;; esac
       seen="$seen$n "
-      is_tracked "$(root_of "$f")" "$f" && t=tracked || t=untracked
+      is_tracked "$f" && t=tracked || t=untracked
       emit SECRETS "SECRET $(disp "$f"):$n $kind $t"
     done < <(grep -nE -e "${!re}" "$f" | cut -d: -f1)
   done
@@ -355,7 +400,13 @@ apply_decisions() {
     [ -n "$line" ] || continue
     if [ -n "$DECISIONS" ]; then
       while IFS= read -r d; do
-        case $line in "$d"|"$d "*) line="MUTED $d"; break ;; esac
+        case $line in SECRET\ *) break ;; esac
+        rest=${line#"$d "}
+        case $line in
+          "$d") line="MUTED $d"; break ;;
+          "$d "*) case $rest in present=*|*\ *) ;; *) line="MUTED $d"; break ;; esac ;;
+        esac
+        case $line in "$d present="*) line="MUTED $d"; break ;; esac
       done <<<"$DECISIONS"
     fi
     printf '%s\n' "$line"
