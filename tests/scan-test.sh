@@ -87,4 +87,13 @@ grep -q 'delete the backup' "$SKILL_MD" && ok "skill says to delete a backup hol
 scan show "$H/nope" >/dev/null 2>&1; [ $? = 2 ] && ok "show of a missing file exits 2" || bad "show of a missing file did not exit 2"
 case $out1 in *gone-skill*) bad "a stale decision printed a line" ;; *) ok "a stale decision prints nothing" ;; esac
 
+C=$T/cycle
+mkdir -p "$C/.claude"
+printf '@./b.md\n' >"$C/.claude/CLAUDE.md"
+printf '@./CLAUDE.md\n@./b.md\n' >"$C/.claude/b.md"
+out=$(HOME=$C CLAUDE_CONFIG_DIR=$C/.claude bash "$SCAN")
+n=$(grep -c '^IMPORT ' <<<"$out")
+[ "$n" = 3 ] && ok "a relative import cycle is read once" || bad "a relative import cycle was re-read ($n imports, want 3)"
+case $out in *BROKEN_IMPORT*) bad "a relative import cycle reports a broken import" ;; *) ok "a relative import cycle reports no broken import" ;; esac
+
 exit $fail

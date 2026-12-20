@@ -177,6 +177,8 @@ while [ -n "$queue" ]; do
   while IFS=: read -r n ref; do
     [ -n "$ref" ] || continue
     target=$(expand_path "${ref#@}" "$(dirname "$f")")
+    # collapse ./ and ../ so the visited check sees one path per file
+    tdir=$(cd "$(dirname "$target")" 2>/dev/null && pwd) && target=$tdir/${target##*/}
     if [ -e "$target" ]; then
       emit CLAUDE_MD "IMPORT $(disp "$f"):$n -> $(disp "$target") ok"
       [ -f "$target" ] && queue="$queue$target"$'\n'
