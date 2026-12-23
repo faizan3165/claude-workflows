@@ -2,7 +2,7 @@
 # Installs the claude-workflows setup for Claude Code. Safe to re-run (it updates in place).
 # Usage: setup/install.sh [--with <names>|all] [--without <names>] [--update] [--dry-run] [--audit]
 #   Installed unless left out: superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify
-#   Extras, only with --with:  ponytail adhd hallmark marketing byebye
+#   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers
 #   --update touches only what is already installed, plus --with. --without never uninstalls. --no-graphify = --without graphify
 #
 # What it touches:
@@ -23,7 +23,7 @@ SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-${ORIGIN:-faizan3165/claude-workflows}}
 BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
 RULES="$(dirname "$BLOCK")/house-rules.md"
 CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify"
-EXTRAS="ponytail adhd hallmark marketing byebye"
+EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers"
 WITH="" WITHOUT="" SKIPPED="" UPDATE=0 DRY_RUN=0 AUDIT=0
 export PATH="$HOME/.local/bin:$PATH"
 
@@ -114,8 +114,10 @@ pick_plugin ponytail DietrichGebert/ponytail ponytail@ponytail
 pick_plugin adhd ayghri/i-have-adhd i-have-adhd@i-have-adhd
 pick_plugin hallmark nutlope/hallmark hallmark@hallmark
 pick_plugin marketing coreyhaines31/marketingskills marketing-skills@marketingskills
-# Claude Code refuses byebye when it is older than the mod needs; the rest still installs.
-if pick byebye installed byebye@claude-workflows; then plugin byebye@claude-workflows || SKIPPED="$SKIPPED,byebye"; fi
+# Claude Code refuses a mod when it is older than the mod needs; the rest still installs.
+for mod in byebye paste-preview dev-servers; do
+  if pick "$mod" installed "$mod@claude-workflows"; then plugin "$mod@claude-workflows" || SKIPPED="$SKIPPED,$mod"; fi
+done
 # The adhd plugin stays off until this file exists.
 if listed "$WITH" adhd && ! listed "$WITHOUT" adhd; then run touch "$CONFIG_DIR/.i-have-adhd-always"; fi
 

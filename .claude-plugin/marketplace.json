@@ -16,6 +16,16 @@
       "name": "byebye",
       "source": "./plugins/byebye",
       "description": "Say goodbye (\"let's log off\", \"byebyeee\") and Claude wraps up, then the session closes 5 seconds after its last message."
+    },
+    {
+      "name": "paste-preview",
+      "source": "./plugins/paste-preview",
+      "description": "Paste a screenshot and a large preview fills the chat area. Typing or Esc hides it."
+    },
+    {
+      "name": "dev-servers",
+      "source": "./plugins/dev-servers",
+      "description": "A coloured pill above the prompt for every server Claude starts in the background: open its live log, or stop it with x."
     }
   ]
 }

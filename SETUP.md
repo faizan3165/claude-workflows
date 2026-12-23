@@ -79,6 +79,15 @@ Then ask a second dialog. It always has the goodbye question:
 
 It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer. If step 1 showed an older one, tell them `claude update` comes first.
 
+**Terminal add-ons** (pick any, or none): "Want either of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor.
+
+| Option | What it means | Installer name |
+|---|---|---|
+| Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS, in kitty or Ghostty, not inside tmux or over SSH | `paste-preview` |
+| Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. Tested on macOS, needs `lsof` | `dev-servers` |
+
+Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin list` shows either one from another source, tell them to remove that copy: only one of the two loads.
+
 Add these to the same dialog if they apply:
 - **More than one Claude profile** in step 3: which one to install into.
 - **They picked landing pages:** which design lead to use: taste-skill (recommended), hallmark (`hallmark` instead of `taste-skill`) or both.
@@ -142,12 +151,13 @@ Tell them to restart Claude Code and talk in plain words, with 2 or 3 examples t
 - "polish the settings screen" → design workflow
 - "explain how this repo is put together" → codebase map
 - "byebyeeee" → wraps up and closes the session (only with `byebye`)
+- "start the dev server" → a pill above the prompt; ↓ selects it, Enter opens its log (only with `dev-servers`)
 
 Finish with what you left out and that they can add it any time by asking you.
 
 ## Updating or changing things later
 
-Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. If it says the house rules were added, go over them as in step 8.
+Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. For `paste-preview` and `dev-servers`, ask the terminal add-ons question. If it says the house rules were added, go over them as in step 8.
 
 - **Add something:** `--update --with <names>`.
 - **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.

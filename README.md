@@ -12,7 +12,7 @@ Paste this to Claude Code:
 
 > Read https://raw.githubusercontent.com/faizan3165/claude-workflows/main/SETUP.md and set me up.
 
-Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps, a goodbye mode), shows you the plan, and installs only after your yes. Three house rules are on by default (no AI credit in commits, push back on ideas, short replies): Claude goes over them with you, and you can drop any or add your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
+Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps, a goodbye mode, terminal add-ons), shows you the plan, and installs only after your yes. Three house rules are on by default (no AI credit in commits, push back on ideas, short replies): Claude goes over them with you, and you can drop any or add your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
 
 ```bash
 git clone --depth 1 https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
@@ -60,12 +60,28 @@ Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows
 | `hallmark` | [nutlope/hallmark](https://github.com/nutlope/hallmark) |
 | `marketing` | [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) |
 | `byebye` | This repo, [plugins/byebye](plugins/byebye) |
+| `paste-preview` | This repo, [plugins/paste-preview](plugins/paste-preview) |
+| `dev-servers` | This repo, [plugins/dev-servers](plugins/dev-servers) |
 
 **`byebye` is the fun one.** Say "let's log off" or "byebyeeee" (any number of e's). Claude stops what it started, updates your notes, tells you about uncommitted work and says bye, then the session closes itself 5 seconds later. It stays open if Claude still needs an answer from you or you start typing, and `claude --resume` brings a closed session back. It needs Claude Code 2.1.353 or newer. To get only this, without the rest of the setup, type this in Claude Code:
 
 ```
 /plugin install byebye --marketplace faizan3165/claude-workflows
 ```
+
+**`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer, and install on their own the same way as `byebye`.
+
+- **`paste-preview`**: paste a screenshot and a large preview fills the chat area while the prompt stays free. Typing or Esc hides it; clicking `[Image #1]` in the prompt shows it again. It needs macOS and kitty or Ghostty, and does nothing inside tmux or over SSH. Another terminal that supports kitty graphics works if you set `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1` before starting Claude Code.
+- **`dev-servers`**: every server Claude starts in the background gets a coloured pill above the prompt. Click one for a live, scrollable log, or use the keys below. It needs `lsof` and is tested on macOS only.
+
+| Key | Does |
+|---|---|
+| ↓ in an empty prompt | Select a server |
+| ← / → | Move between servers |
+| Enter | Open or close its log |
+| x | Stop it straight away, with no confirmation |
+| Ctrl + Q | Stop the server whose log is open |
+| Esc | Close the log, then drop the selection |
 
 ## How it behaves
 

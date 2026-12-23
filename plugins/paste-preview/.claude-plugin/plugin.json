@@ -1,0 +1,14 @@
+{
+  "name": "paste-preview",
+  "version": "0.1.0",
+  "description": "Paste a screenshot and a large preview fills the chat area. Typing or Esc hides it.",
+  "author": {
+    "name": "faizan3165"
+  },
+  "repository": "https://github.com/faizan3165/claude-workflows",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.353"
+  },
+  "types": "./types/index.d.ts"
+}

@@ -1,0 +1,14 @@
+{
+  "name": "dev-servers",
+  "version": "0.1.0",
+  "description": "A coloured pill above the prompt for every server Claude starts in the background: open its live log, or stop it with x.",
+  "author": {
+    "name": "faizan3165"
+  },
+  "repository": "https://github.com/faizan3165/claude-workflows",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.353"
+  },
+  "types": "./types/index.d.ts"
+}
