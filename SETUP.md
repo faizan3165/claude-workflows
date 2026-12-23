@@ -1,12 +1,16 @@
 # Setup instructions for Claude Code
 
-You are setting up **claude-workflows** for the person you're working with. Follow these steps in order. Don't change permissions, hooks or settings beyond what the installer does. If a step fails, stop, show the error, and don't work around it with `sudo` or by editing settings by hand.
+You are setting up **claude-workflows** for the person you're working with. This is a conversation: they choose what goes in, you do the work.
+
+- **Ask the questions in step 4 and wait for the answers**, even if all they said was "set it up". Don't answer for them. Only if they tell you to choose, use the options marked recommended and say what you picked.
+- Ask with the AskUserQuestion tool. If you don't have it, ask the same questions in chat as a short numbered list, then stop until they reply.
+- Don't change permissions, hooks or settings beyond what the installer does. If a step fails, stop and show the error. Don't work around it with `sudo` or by editing settings by hand.
 
 ## 1. Check prerequisites
 
 ```bash
 claude --version && git --version
-command -v uv || command -v pipx || echo "no uv/pipx: graphify will be skipped"
+command -v uv || command -v pipx || echo "no uv/pipx: graphify can't be installed yet"
 ```
 
 ## 2. Get the repo (or update it). Use this exact path.
@@ -16,32 +20,74 @@ dir=${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo
 if [ -d "$dir/.git" ]; then git -C "$dir" pull --ff-only; else git clone --depth 1 https://github.com/faizan3165/claude-workflows "$dir"; fi
 ```
 
-## 3. Read the installer before running it
+If you got this page from a web fetch, read `SETUP.md` again from that folder: a fetched page can be shortened. Read `setup/install.sh` too, before you run it.
 
-Read `setup/install.sh` in that folder. Tell the person in 3 short lines what it will install and change:
-- Plugins at user scope.
-- Skill links in the Claude config's `skills/` folder.
-- One marked block in their `CLAUDE.md` (backed up first).
-- The graphify CLI, whose own installer adds a short `# graphify` section to `~/.claude/CLAUDE.md`.
+## 3. Look at what they already have
 
-## 4. Ask one question
+Read only, change nothing:
 
-Ask which optional extras they want (multi-select, default none):
+```bash
+echo "active profile: ${CLAUDE_CONFIG_DIR:-$HOME/.claude}"; ls -d "$HOME"/.claude*/
+claude plugin list
+ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" 2>/dev/null || echo "no skills yet"
+```
 
-| Extra | What it does |
-|---|---|
-| `ponytail` | Always-on "lazy senior dev" mode: smallest complete change, ends replies with what was skipped and the risks |
-| `adhd` | Always-on reply shape for ADHD readers: next action first, numbered steps, one next step at the end |
-| `hallmark` | An alternate design lead for brand-new landing pages |
-| `marketing` | 50+ marketing skills (copy, SEO, launch, pricing). Adds a lot to the skill list. |
+If `workflows@claude-workflows` is already there, go to "Updating or changing things later".
 
-Also ask whether to skip graphify (default: install it).
+Then tell them in 2 or 3 lines what they get whatever they pick: plain requests get routed to the right workflow (each reply starts with a line like `Workflow: debug`), a full check before every PR, and one marked block in their `CLAUDE.md`, which is backed up first.
 
-## 5. Offer an audit of their current setup
+## 4. Ask what they want
 
-Ask: "Want me to check your current Claude Code setup first (rules, skills, hooks, profiles, secrets in config) and walk you through fixing what I find? Each change needs your yes and is backed up first." Recommend it when `~/.claude` or another `~/.claude*` profile already has a `CLAUDE.md`, rules or skills.
+Ask these together, in one dialog. Leave out options they already have installed.
 
-If yes, follow `plugins/workflows/skills/audit-setup/SKILL.md` from the clone, and run its scan from there with `--clone`:
+**Always-on mode** (pick one): "Should Claude work in a special mode all the time?"
+
+| Option | What it means | Installer name |
+|---|---|---|
+| None (recommended) | Normal replies | |
+| ADHD-friendly replies | Next action first, numbered steps, one next step at the end | `adhd` |
+| Lazy senior dev | Smallest complete change, ends with what was skipped and the risks | `ponytail` |
+| Both | | `adhd,ponytail` |
+
+**Kinds of work** (pick any, or none): "Besides coding, what should it be good at?"
+
+| Option | What it means | Installer name |
+|---|---|---|
+| App UI design | Designs, polishes and critiques screens, dashboards and forms | `impeccable,ui-ux-pro-max` |
+| Landing pages | Builds marketing and company websites | `taste-skill` |
+| Diagrams | Architecture, flow and sequence diagrams | `diagram-design` |
+| Marketing | 50+ skills for copy, SEO, launches and pricing. Makes their skill list a lot longer | `marketing` |
+
+**Coding helpers** (pick any, or none): "Which of these do you want for your code?"
+
+| Option | What it means | Installer name |
+|---|---|---|
+| Process skills (recommended) | Step-by-step debugging, planning and test-first work (superpowers), plus code review and plan grilling (mattpocock) | `superpowers,mattpocock` |
+| Security audit (recommended) | Checks code for security problems | `security-audit` |
+| Codebase maps | Answers questions about big repos from a graph (graphify). Needs `uv` or `pipx`, and adds a short section to `~/.claude/CLAUDE.md` | `graphify` |
+
+**Check my current setup** (yes or no): "Want me to check your current Claude Code setup first (rules, skills, hooks, profiles, secrets in config)? I walk you through what I find, and each change needs your yes and is backed up." Ask only if a `CLAUDE.md`, rules or skills already exist, and recommend yes then.
+
+Ask a second time only if one of these applies:
+- **More than one Claude profile** in step 3: which one to install into.
+- **They picked landing pages:** which design lead to use: taste-skill (recommended), hallmark (`hallmark` instead of `taste-skill`) or both.
+
+## 5. Show the plan and get a yes
+
+Every name in the tables goes into one of two lists: `--with` for what they picked, `--without` for what they didn't. Preview it:
+
+```bash
+bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/setup/install.sh" --with <picked> --without <not picked> --dry-run
+```
+
+- Leave out a flag if its list is empty. The installer stops on a name it doesn't know.
+- For another profile, put `CLAUDE_CONFIG_DIR=<folder>` in front. For the default `~/.claude` while another profile is active, put `env -u CLAUDE_CONFIG_DIR` in front.
+
+Tell them in plain words what goes in, what stays out and what gets changed. Ask "Go ahead, or change something?" and repeat until they say yes.
+
+## 6. Audit, if they said yes to it
+
+Follow `plugins/workflows/skills/audit-setup/SKILL.md` from the clone, and run its scan from there with `--clone`:
 
 ```bash
 bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/plugins/workflows/skills/audit-setup/scan.sh" --clone "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo"
@@ -49,39 +95,50 @@ bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/plugins/workflows/sk
 
 Routing findings will say `NOT_INSTALLED_YET`; the next step fixes those. They can run the audit again any time with `/workflows:audit-setup`.
 
-## 6. Run the installer
+## 7. Install and verify
 
-```bash
-bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/setup/install.sh" --with <comma-separated extras>
-```
+Run the command from step 5 without `--dry-run`. Then check:
 
-- Leave out `--with` for none.
-- Add `--no-graphify` to skip graphify.
-- `--dry-run` prints the steps without changing anything.
-- It respects `CLAUDE_CONFIG_DIR` if they use a non-default Claude profile.
-
-## 7. Verify
-
-- `claude plugin list` shows `workflows@claude-workflows`, `superpowers@claude-plugins-official`, `mattpocock-skills@mattpocock`, `taste-skill@taste-skill`, `diagram-design@diagram-design`, plus the chosen extras.
-- The config's `skills/` folder has `impeccable`, `ui-ux-pro-max`, `security-audit` and (unless skipped) `graphify`.
+- `claude plugin list` shows `workflows@claude-workflows` and every plugin they picked, and none they declined (unless they had it before).
+- The config's `skills/` folder has the skills they picked (`impeccable`, `ui-ux-pro-max`, `security-audit`, `graphify`).
 - `CLAUDE.md` contains the `claude-workflows:start` block exactly once.
+- With `adhd`: `.i-have-adhd-always` exists in the config folder. The plugin stays off without it.
 
-## 8. Tell them how to use it
+## 8. Add their rules
 
-Restart Claude Code, then talk in plain words. For example:
+Ask this in a dialog, and wait for the answer before you mention restarting.
+
+**House rules** (pick any, or none): "Which rules should Claude always follow? You can also type your own."
+
+| Option | Line to write |
+|---|---|
+| No AI credit (recommended) | `- Never credit Claude, Anthropic or any AI tool in commits, PRs or other output: no co-author lines, no "Generated with" footers.` |
+| Push back on my ideas (recommended) | `- Don't agree by default. Say what's wrong, risky or missing first, and praise only with a concrete reason.` |
+| Keep replies short (recommended) | `- Keep replies short: answer first, no padding, no repeating what I said.` |
+
+Write what they pick under `## Conventions` in `workflows.local.md`, next to their `CLAUDE.md`. Put rules they type themselves under the heading that fits: Routing, Pre-PR gate, Design or Conventions. Skip a rule that's already there. Updates never touch that file, and they can change it any time by asking you.
+
+## 9. Tell them how to use it
+
+Tell them to restart Claude Code and talk in plain words, with 2 or 3 examples that fit what they picked:
 - "why is the login test failing?" → debug workflow
 - "add CSV export to the reports page" → build workflow
 - "is this ready for a PR?" → full pre-PR gate
 - "polish the settings screen" → design workflow
-- "explain how this repo is put together" → codebase map with graphify
+- "explain how this repo is put together" → codebase map
 
-## Updating later
+Finish with what you left out and that they can add it any time by asking you.
 
-Re-run steps 2 and 6. The installer updates the plugins and skills in place and rewrites only its own `CLAUDE.md` block.
+## Updating or changing things later
+
+Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now.
+
+- **Add something:** `--update --with <names>`.
+- **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.
 
 ## Uninstalling
 
-1. `claude plugin uninstall workflows@claude-workflows --scope user`. Do the same for any other plugins they no longer want.
+1. `claude plugin uninstall workflows@claude-workflows --scope user`. Do the same for any other plugins they no longer want. For `adhd`, also delete `.i-have-adhd-always` in the config folder (deleting only that file keeps the plugin but turns always-on off).
 2. Remove the `impeccable`, `ui-ux-pro-max`, `security-audit` and `graphify` links from the config's `skills/` folder.
 3. Delete the lines between `<!-- claude-workflows:start` and `<!-- claude-workflows:end -->` in `CLAUDE.md`, plus the `# graphify` section if graphify was installed. A `CLAUDE.md.bak.*` backup sits next to it.
 4. Delete `workflows.local.md` next to `CLAUDE.md` if they no longer want their additions, and `~/.claude-workflows-backups/` once they no longer need to undo an audit.

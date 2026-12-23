@@ -1,0 +1,1 @@
+If the user asks you to install or set up this repo, read [SETUP.md](SETUP.md) in full and follow it. It's a conversation: ask its questions and wait for the answers before you run `setup/install.sh`.

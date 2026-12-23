@@ -12,16 +12,17 @@ Paste this to Claude Code:
 
 > Read https://raw.githubusercontent.com/faizan3165/claude-workflows/main/SETUP.md and set me up.
 
-Claude reads the installer, asks which optional extras you want, runs it, and verifies the result. To do it by hand:
+Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps), shows you the plan, and installs only after your yes. Then it offers a few house rules, such as no AI credit in commits, and adds your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
 
 ```bash
 git clone --depth 1 https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
-bash ~/.cache/claude-workflows/repo/setup/install.sh            # add --with ponytail,adhd,hallmark,marketing for extras
+bash ~/.cache/claude-workflows/repo/setup/install.sh --help     # what you can pick
+bash ~/.cache/claude-workflows/repo/setup/install.sh            # add --with <names> for extras, --without <names> to leave parts out
 ```
 
 Add `--audit` to open Claude Code on the setup audit straight after installing, or run `/workflows:audit-setup` any time.
 
-Restart Claude Code afterwards. Re-run the same two commands to update.
+Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows/repo pull` and then the installer with `--update`: it updates what you have and never brings back something you left out.
 
 ## What you get
 
@@ -37,7 +38,7 @@ Restart Claude Code afterwards. Re-run the same two commands to update.
 | `workflows:nextjs-stack` | Next.js App Router + React 19 + Tailwind v4 + shadcn/ui + React Hook Form + Zod conventions, with full form and error-handling examples |
 | agents `structure-checker`, `code-reviewer`, `simplify-reviewer`, `quality-checker` | The review stage of the gate, for any language |
 
-**Installed from their own repos (not copied here):**
+**Installed from their own repos (not copied here). Each one is optional (`--without <name>`); the workflows do that step themselves when a skill is missing:**
 
 | | Source | License |
 |---|---|---|
@@ -87,6 +88,7 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 - Plugins at user scope (`claude plugin marketplace add` / `install`).
 - Symlinks in `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`) pointing to shallow clones in `~/.cache/claude-workflows-skills`.
 - One marked block in `CLAUDE.md`, backed up before any change. Re-runs replace only that block. It imports `workflows.local.md`.
+- With the `adhd` extra, an empty `.i-have-adhd-always` file in the same folder. It switches the plugin on; delete it to switch it off.
 - `workflows.local.md` in the same folder, created once with empty sections for your own additions. Re-runs and plugin updates never touch it.
 - The graphify CLI via `uv` or `pipx`.
 
