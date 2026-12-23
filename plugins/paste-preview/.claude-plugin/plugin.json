@@ -1,6 +1,6 @@
 {
   "name": "paste-preview",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Paste a screenshot and a large preview fills the chat area. Typing or Esc hides it.",
   "author": {
     "name": "faizan3165"

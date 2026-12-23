@@ -38,3 +38,14 @@ export function fitCells(image: Size, cell: Size, room: { columns: number; rows:
     rows: Math.max(1, Math.round(rows * scale)),
   }
 }
+
+// Passes a stream on unchanged and in order, keeping pieces back while isHeld and letting them go when it isn't, or at the end.
+export async function* holdWhile<Piece, Result>(stream: AsyncGenerator<Piece, Result>, isHeld: () => boolean): AsyncGenerator<Piece, Result> {
+  const held: Piece[] = []
+  while (true) {
+    const piece = await stream.next()
+    if (!piece.done) held.push(piece.value)
+    if (piece.done || !isHeld()) yield* held.splice(0)
+    if (piece.done) return piece.value
+  }
+}

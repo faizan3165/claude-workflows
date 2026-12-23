@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import { canDrawFiles, chipAt, fitCells, hasChip, pngSize } from './preview'
+import { canDrawFiles, chipAt, fitCells, hasChip, holdWhile, pngSize } from './preview'
 
 import type { Preview } from '../types'
 
@@ -12,6 +12,19 @@ const NO_FRAME = { columns: 0, rows: 0 }
 const MIN_FRAMED_ROWS = 12
 const CHAT_SHARE = 0.85
 const SPARE_ROWS = 2
+const CHAT_PARTS = [
+  'AssistantMessage',
+  'UserMessage',
+  'CodeBlock',
+  'ToolUse',
+  'ToolResult',
+  'ToolGroup',
+  'ToolProgress',
+  'CommandOutput',
+  'Spinner',
+  'TurnDuration',
+  'InfoNotice',
+] as const
 const DEFAULT_CELL = { width: 8, height: 16 }
 
 type Space = { columns: number; rows: number }
@@ -64,16 +77,16 @@ let cursor = 0
 let closedAt: number | undefined
 let misses = 0
 let row: string | null | undefined
-let rowTop = 0
 let cutRow: string | undefined
-let chat = { isFree: false, rows: 0 }
+let chat = { isFree: false, rows: 0, bandRows: 0, windowRows: 0 }
+let placedIn = 0
 
 async function placeRow($: EngineInterface): Promise<string | undefined> {
   if (row === undefined) {
     const id = `preview-${await $.clock.now()}`
     const { isPlaced } = await $.ui.place({ id })
     row = isPlaced ? id : null
-    rowTop = 0
+    placedIn = chat.windowRows
   }
   return row ?? undefined
 }
@@ -125,13 +138,13 @@ async function follow($: EngineInterface) {
     misses += 1
     return
   }
-  if (open && open.chatRows !== chat.rows) row = undefined
+  if (open && placedIn !== chat.windowRows) row = undefined
   const inChat = chat.isFree || open?.row ? await placeRow($) : undefined
-  if (chat.isFree && rowTop > (chat.rows * (1 - CHAT_SHARE)) / 2) cutRow = inChat
   const placed = inChat === cutRow ? undefined : inChat
-  if (preview === open && preview.row === placed && preview.chatRows === chat.rows) return
+  const chatRows = open?.row && open.row === placed ? open.chatRows : chat.rows
+  if (preview === open && preview.row === placed && preview.chatRows === chatRows) return
 
-  const next = { ...preview, row: placed, chatRows: chat.rows }
+  const next = { ...preview, row: placed, chatRows }
   open = next
   await update($, shown, () => next)
 }
@@ -176,9 +189,20 @@ export const register: Register = on => {
 
   on('session.append', async ($, e, next) => {
     const appended = await next(e)
-    row = undefined
-    if (open) void refresh($)
+    if (!open?.row) row = undefined
     return appended
+  })
+
+  // While the card covers the chat, new output waits behind it: anything drawn there would push the card around.
+  on('turn.step', async function* ($, e, next) {
+    return yield* e.agentId === undefined ? holdWhile(next(e), () => Boolean(open?.row)) : next(e)
+  })
+
+  on('ui.render', { component: CHAT_PARTS }, async ($, e, next) => {
+    const preview = await read($, shown)
+    if (!preview?.row || e.surface !== 'terminal') return next(e)
+    const { Box } = $.ui.resolve(e)
+    return <Box />
   })
 
   on('ui.render', { component: 'Placed' }, async ($, e, next) => {
@@ -187,15 +211,22 @@ export const register: Register = on => {
     if (e.surface !== 'terminal' || !e.viewport || !preview.chatRows) return next(e)
 
     const { onScreen } = e.props
-    if (onScreen !== undefined && preview.row === row) rowTop = onScreen?.first ?? Infinity
+    // The start of a reply already on screen sits below this row and pushes its top out of view. The card gets the rows left above it.
+    const hidden = onScreen === null ? preview.chatRows : (onScreen?.first ?? 0)
+    const free = preview.chatRows - hidden
+    if (hidden > 0 && free < chat.bandRows) cutRow = preview.row
 
     const { Box } = $.ui.resolve(e)
     const card = await draw($, e, preview, {
       columns: e.viewport.columns - SPARE_ROWS,
-      rows: Math.floor(preview.chatRows * CHAT_SHARE),
+      rows: Math.min(free, Math.floor(preview.chatRows * CHAT_SHARE)),
     })
     return (
-      <Box width="100%" height={preview.chatRows} alignItems="center" justifyContent="center">{card}</Box>
+      <Box width="100%" height={preview.chatRows}>
+        <Box position="absolute" top={hidden} width="100%" height={free} alignItems="center" justifyContent="center">
+          {card}
+        </Box>
+      </Box>
     )
   })
 
@@ -206,6 +237,8 @@ export const register: Register = on => {
     chat = {
       isFree: isFullscreen === true && !view.isScrolledBack,
       rows: Math.max(1, rows - promptRows - SPARE_ROWS),
+      bandRows: maxRows,
+      windowRows: rows,
     }
 
     const preview = await read($, shown)

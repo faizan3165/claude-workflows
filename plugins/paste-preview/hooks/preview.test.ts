@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { canDrawFiles, chipAt, fitCells, hasChip, pngSize } from './preview'
+import { canDrawFiles, chipAt, fitCells, hasChip, holdWhile, pngSize } from './preview'
 
 test('canDrawFiles knows kitty and Ghostty, and stays off elsewhere, in tmux and over SSH', async () => {
   expect(canDrawFiles({ term: 'xterm-kitty' })).toBe(true)
@@ -54,6 +54,34 @@ describe('fitCells', () => {
       rows: 8,
     })
   })
+})
+
+test('holdWhile keeps pieces back, then passes them all on in order', async () => {
+  async function* pieces() {
+    yield* [1, 2, 3, 4, 5]
+    return 'done'
+  }
+  let isHeld = false
+  let read = 0
+  const source = pieces()
+  const counted = (async function* () {
+    while (true) {
+      const piece = await source.next()
+      if (piece.done) return piece.value
+      read = piece.value
+      isHeld = read === 2 || read === 3 || read === 5
+      yield piece.value
+    }
+  })()
+  const seen: [number, number][] = []
+  const held = holdWhile(counted, () => isHeld)
+  let piece = await held.next()
+  while (!piece.done) {
+    seen.push([piece.value, read])
+    piece = await held.next()
+  }
+  expect(seen).toEqual([[1, 1], [2, 4], [3, 4], [4, 4], [5, 5]])
+  expect(piece.value).toBe('done')
 })
 
 test('pngSize reads the header and refuses other files', async () => {
