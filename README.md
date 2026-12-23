@@ -12,7 +12,7 @@ Paste this to Claude Code:
 
 > Read https://raw.githubusercontent.com/faizan3165/claude-workflows/main/SETUP.md and set me up.
 
-Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps), shows you the plan, and installs only after your yes. Then it offers a few house rules, such as no AI credit in commits, and adds your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
+Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps), shows you the plan, and installs only after your yes. Three house rules are on by default (no AI credit in commits, push back on ideas, short replies): Claude goes over them with you, and you can drop any or add your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
 
 ```bash
 git clone --depth 1 https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
@@ -89,7 +89,7 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 - Symlinks in `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`) pointing to shallow clones in `~/.cache/claude-workflows-skills`.
 - One marked block in `CLAUDE.md`, backed up before any change. Re-runs replace only that block. It imports `workflows.local.md`.
 - With the `adhd` extra, an empty `.i-have-adhd-always` file in the same folder. It switches the plugin on; delete it to switch it off.
-- `workflows.local.md` in the same folder, created once with empty sections for your own additions. Re-runs and plugin updates never touch it.
+- `workflows.local.md` in the same folder, created with empty sections for your own additions and the three house rules. Setup adds the house rules once; after that, re-runs and plugin updates never touch the file.
 - The graphify CLI via `uv` or `pipx`.
 
 It doesn't touch permissions or other settings. Uninstall steps are at the end of [SETUP.md](SETUP.md).

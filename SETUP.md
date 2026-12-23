@@ -34,7 +34,7 @@ ls "${CLAUDE_CONFIG_DIR:-$HOME/.claude}/skills" 2>/dev/null || echo "no skills y
 
 If `workflows@claude-workflows` is already there, go to "Updating or changing things later".
 
-Then tell them in 2 or 3 lines what they get whatever they pick: plain requests get routed to the right workflow (each reply starts with a line like `Workflow: debug`), a full check before every PR, and one marked block in their `CLAUDE.md`, which is backed up first.
+Then tell them in 2 or 3 lines what they get whatever they pick: plain requests get routed to the right workflow (each reply starts with a line like `Workflow: debug`), a full check before every PR, three house rules they can change (no AI credit, push back on ideas, short replies), and one marked block in their `CLAUDE.md`, which is backed up first.
 
 ## 4. Ask what they want
 
@@ -104,19 +104,23 @@ Run the command from step 5 without `--dry-run`. Then check:
 - `CLAUDE.md` contains the `claude-workflows:start` block exactly once.
 - With `adhd`: `.i-have-adhd-always` exists in the config folder. The plugin stays off without it.
 
-## 8. Add their rules
+## 8. Go over the house rules
 
-Ask this in a dialog, and wait for the answer before you mention restarting.
+The installer switched on three house rules for them, in `workflows.local.md` next to their `CLAUDE.md`:
 
-**House rules** (pick any, or none): "Which rules should Claude always follow? You can also type your own."
+- **No AI credit** in commits, PRs or other output.
+- **Push back** on their ideas instead of just agreeing.
+- **Short replies.**
 
-| Option | Line to write |
+Name all three, then ask in a dialog, and wait for the answer before you mention restarting: "These three house rules are on. Want to change anything?"
+
+| Option | What you do |
 |---|---|
-| No AI credit (recommended) | `- Never credit Claude, Anthropic or any AI tool in commits, PRs or other output: no co-author lines, no "Generated with" footers.` |
-| Push back on my ideas (recommended) | `- Don't agree by default. Say what's wrong, risky or missing first, and praise only with a concrete reason.` |
-| Keep replies short (recommended) | `- Keep replies short: answer first, no padding, no repeating what I said.` |
+| Keep all three (recommended) | Nothing |
+| Turn some off | Ask which, then delete those lines. Keep the `## House rules` heading, so updates don't bring them back |
+| Add my own | Ask what, then write each one under the heading that fits: House rules, Routing, Pre-PR gate, Design or Conventions |
 
-Write what they pick under `## Conventions` in `workflows.local.md`, next to their `CLAUDE.md`. Put rules they type themselves under the heading that fits: Routing, Pre-PR gate, Design or Conventions. Skip a rule that's already there. Updates never touch that file, and they can change it any time by asking you.
+Updates never change that section again. They can change it any time by asking you.
 
 ## 9. Tell them how to use it
 
@@ -131,7 +135,7 @@ Finish with what you left out and that they can add it any time by asking you.
 
 ## Updating or changing things later
 
-Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now.
+Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. If it says the house rules were added, go over them as in step 8.
 
 - **Add something:** `--update --with <names>`.
 - **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.

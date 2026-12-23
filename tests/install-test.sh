@@ -69,4 +69,21 @@ out=$(install --update --with diagram-design)
 check "--update --with adds one piece" "$out" "install diagram-design@diagram-design"
 check_not "--update --with adds only that piece" "$out" "install superpowers"
 
+# Real runs from here: --without all needs no network, and the stub `claude` does nothing.
+rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
+real() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
+real --dry-run >/dev/null; [ ! -e "$local_md" ] && ok "a dry run writes no house rules" || bad "a dry run wrote $local_md"
+out=$(real)
+check "house rules: a new install tells the user they are on" "$out" "House rules are on"
+for rule in "Never credit" "Don't agree by default" "Keep replies short"; do check "house rules: on by default: $rule" "$(cat "$local_md")" "- $rule"; done
+grep -v 'Keep replies short' "$local_md" >"$T/edited" && cat "$T/edited" >"$local_md"
+real --update >/dev/null; cmp -s "$T/edited" "$local_md" && ok "house rules: an update leaves a removed rule out" || bad "house rules: an update changed the file"
+printf '# Mine\n\n## Conventions\n- tabs' >"$local_md"; real --update >/dev/null
+check "house rules: an update adds them for people who never had them" "$(cat "$local_md")" "- Never credit"
+check "house rules: adding them keeps what was there" "$(cat "$local_md")" "# Mine
+
+## Conventions
+- tabs
+"
+
 exit $fail

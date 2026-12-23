@@ -10,7 +10,7 @@
 #   - Skill links in $CLAUDE_CONFIG_DIR/skills (default ~/.claude/skills), cloned into ~/.cache/claude-workflows-skills
 #   - One marked block in $CLAUDE_CONFIG_DIR/CLAUDE.md (backed up before any change)
 #   - $CLAUDE_CONFIG_DIR/.i-have-adhd-always, the plugin's own on switch, only with the adhd extra
-#   - $CLAUDE_CONFIG_DIR/workflows.local.md for the user's own additions, created once if missing, never overwritten
+#   - $CLAUDE_CONFIG_DIR/workflows.local.md for the user's own additions. Created if missing; the house rules are added once, nothing else in it changes
 #   - graphify CLI via uv or pipx; `graphify install` adds its skill and a short section to ~/.claude/CLAUDE.md (skip with --without graphify)
 # It never changes permissions, hooks or other settings. --audit then opens Claude Code on the guided setup audit.
 set -euo pipefail
@@ -21,6 +21,7 @@ CACHE_DIR=${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows-skills
 ORIGIN=$(git -C "$(dirname "${BASH_SOURCE[0]}")" remote get-url origin 2>/dev/null | sed -nE 's#^.*github\.com[:/]([^/]+/[^/]+)$#\1#p' | sed 's/\.git$//' || true)
 SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-${ORIGIN:-faizan3165/claude-workflows}}
 BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
+RULES="$(dirname "$BLOCK")/house-rules.md"
 CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify"
 EXTRAS="ponytail adhd hallmark marketing"
 WITH="" WITHOUT="" SKIPPED="" UPDATE=0 DRY_RUN=0 AUDIT=0
@@ -170,6 +171,14 @@ elif [ "$DRY_RUN" = 1 ]; then
 else
   printf '# Local workflow additions\n\nYour own additions to the claude-workflows skills. Updates never touch this file.\n\n## Routing\n\n## Pre-PR gate\n\n## Design\n\n## Conventions\n' > "$local_md"
   echo "+ created $local_md"
+fi
+if grep -q '^## House rules' "$local_md" 2>/dev/null; then
+  echo "= house rules kept as they are"
+elif [ "$DRY_RUN" = 1 ]; then
+  echo "+ add the house rules to $local_md:"; grep '^- ' "$RULES"
+else
+  { echo; cat "$RULES"; } >> "$local_md"
+  echo "! House rules are on. Tell the user what they are, and that they can change them in $local_md:"; grep '^- ' "$RULES"
 fi
 
 echo "== Done. Restart Claude Code, then just ask in plain words (\"fix …\", \"is this ready for a PR?\", \"polish this screen\")."
