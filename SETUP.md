@@ -3,6 +3,7 @@
 You are setting up **claude-workflows** for the person you're working with. This is a conversation: they choose what goes in, you do the work.
 
 - **Ask the questions in step 4 and wait for the answers**, even if all they said was "set it up". Don't answer for them. Only if they tell you to choose, use the options marked recommended and say what you picked.
+- **They decide, you do the work.** Anything their choices need (updating Claude Code, installing a tool, editing a shell file, moving an old copy) goes in the plan in step 5, and you do it after their yes. Never hand them a command to run or a file to edit. The only things left to them are answers, passwords and restarting.
 - Ask with the AskUserQuestion tool. If you don't have it, ask the same questions in chat as a short numbered list, then stop until they reply.
 - Don't change permissions, hooks or settings beyond what the installer does. If a step fails, stop and show the error. Don't work around it with `sudo` or by editing settings by hand.
 
@@ -10,8 +11,12 @@ You are setting up **claude-workflows** for the person you're working with. This
 
 ```bash
 claude --version && git --version
-command -v uv || command -v pipx || echo "no uv/pipx: graphify can't be installed yet"
+command -v uv || command -v pipx || echo "no uv/pipx: install uv first if they pick graphify"
+command -v lsof || echo "no lsof: install it first if they pick dev-servers"
+echo "terminal: ${TERM_PROGRAM:-unknown} ${TERM:-}, shell: ${SHELL:-unknown}"
 ```
+
+Something missing or too old is yours to fix once they've said yes in step 5, not a reason to leave a feature out: `claude update` for Claude Code older than 2.1.353, `brew install uv` for `uv` (without Homebrew, `curl -LsSf https://astral.sh/uv/install.sh | sh`), their package manager for `lsof`.
 
 ## 2. Get the repo (or update it). Use this exact path.
 
@@ -64,7 +69,7 @@ Ask these together, in one dialog. Leave out options they already have installed
 |---|---|---|
 | Process skills (recommended) | Step-by-step debugging, planning and test-first work (superpowers), plus code review and plan grilling (mattpocock) | `superpowers,mattpocock` |
 | Security audit (recommended) | Checks code for security problems | `security-audit` |
-| Codebase maps | Answers questions about big repos from a graph (graphify). Needs `uv` or `pipx`, and adds a short section to `~/.claude/CLAUDE.md` | `graphify` |
+| Codebase maps | Answers questions about big repos from a graph (graphify). Adds a short section to `~/.claude/CLAUDE.md` | `graphify` |
 
 **Check my current setup** (yes or no): "Want me to check your current Claude Code setup first (rules, skills, hooks, profiles, secrets in config)? I walk you through what I find, and each change needs your yes and is backed up." Ask only if a `CLAUDE.md`, rules or skills already exist, and recommend yes then.
 
@@ -77,16 +82,27 @@ Then ask a second dialog. It always has the goodbye question:
 | Yes | Typing during those 5 seconds keeps the session open, and `claude --resume` brings a closed one back | `byebye` |
 | No thanks | Sessions stay open until they close them | |
 
-It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer. If step 1 showed an older one, tell them `claude update` comes first.
+It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer.
 
 **Terminal add-ons** (pick any, or none): "Want either of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor.
 
 | Option | What it means | Installer name |
 |---|---|---|
-| Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS, in kitty or Ghostty, not inside tmux or over SSH | `paste-preview` |
-| Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. Tested on macOS, needs `lsof` | `dev-servers` |
+| Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS only, in Rex, Ghostty or kitty | `paste-preview` |
+| Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. Tested on macOS | `dev-servers` |
 
-Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin list` shows either one from another source, tell them to remove that copy: only one of the two loads.
+Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin list` shows either one from another source, only one of the two loads: put removing the old copy in the plan. Uninstall it if it's a plugin; if it's `@skills-dir`, move its folder from `skills/` to `backups/` in the config folder.
+
+**If they picked image preview,** ask one more question, with the terminal from step 1 first: "Which terminal do you use Claude Code in?" (pick any). Pass the answers to the installer as `--terminal <names>`.
+
+| Option | What you do | Name |
+|---|---|---|
+| Rex | The installer adds a few lines to their shell's startup file, because Claude Code doesn't draw images in Rex by itself. If it says it doesn't know their shell, add them yourself in that shell's syntax | `rex` |
+| Ghostty | Nothing extra | `ghostty` |
+| kitty | Nothing extra | `kitty` |
+| Something else | Say that the preview can't draw there (iTerm2, Terminal and editor terminals included). Ask: install Ghostty for them (`brew install --cask ghostty`) and use it there, or leave the preview out? | `other` |
+
+Tell them it stays off inside tmux and over SSH.
 
 Add these to the same dialog if they apply:
 - **More than one Claude profile** in step 3: which one to install into.
@@ -101,9 +117,10 @@ bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/setup/install.sh" --
 ```
 
 - Leave out a flag if its list is empty. The installer stops on a name it doesn't know.
+- With `paste-preview`, add `--terminal <names>`.
 - For another profile, put `CLAUDE_CONFIG_DIR=<folder>` in front. For the default `~/.claude` while another profile is active, put `env -u CLAUDE_CONFIG_DIR` in front.
 
-Tell them in plain words what goes in, what stays out and what gets changed. Ask "Go ahead, or change something?" and repeat until they say yes.
+Tell them in plain words what goes in, what stays out and what gets changed, including anything from step 1 you'll install or update. Ask "Go ahead, or change something?" and repeat until they say yes.
 
 ## 6. Audit, if they said yes to it
 
@@ -117,12 +134,13 @@ Routing findings will say `NOT_INSTALLED_YET`; the next step fixes those. They c
 
 ## 7. Install and verify
 
-Run the command from step 5 without `--dry-run`. Then check:
+First do what the plan says about step 1: updates, missing tools, old copies. Then run the command from step 5 without `--dry-run`. Then check:
 
 - `claude plugin list` shows `workflows@claude-workflows` and every plugin they picked, and none they declined (unless they had it before).
 - The config's `skills/` folder has the skills they picked (`impeccable`, `ui-ux-pro-max`, `security-audit`, `graphify`).
 - `CLAUDE.md` contains the `claude-workflows:start` block exactly once.
 - With `adhd`: `.i-have-adhd-always` exists in the config folder. The plugin stays off without it.
+- With `paste-preview` in Rex: `zsh -c 'TERM_PROGRAM=rex; . ~/.zshenv; echo $CLAUDE_CODE_FORCE_TERMINAL_IMAGES'` prints `1` (for bash, the same with the file the installer named).
 
 ## 8. Go over the house rules
 
@@ -144,20 +162,21 @@ Updates never change that section again. They can change it any time by asking y
 
 ## 9. Tell them how to use it
 
-Tell them to restart Claude Code and talk in plain words, with 2 or 3 examples that fit what they picked:
+Tell them to restart Claude Code (with `paste-preview` in Rex: open a new Rex tab and start it there, because old tabs don't have the setting) and talk in plain words, with 2 or 3 examples that fit what they picked:
 - "why is the login test failing?" → debug workflow
 - "add CSV export to the reports page" → build workflow
 - "is this ready for a PR?" → full pre-PR gate
 - "polish the settings screen" → design workflow
 - "explain how this repo is put together" → codebase map
 - "byebyeeee" → wraps up and closes the session (only with `byebye`)
+- Paste a screenshot → a large preview; Esc closes it (only with `paste-preview`)
 - "start the dev server" → a pill above the prompt; ↓ selects it, Enter opens its log (only with `dev-servers`)
 
 Finish with what you left out and that they can add it any time by asking you.
 
 ## Updating or changing things later
 
-Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. For `paste-preview` and `dev-servers`, ask the terminal add-ons question. If it says the house rules were added, go over them as in step 8.
+Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. For `paste-preview` and `dev-servers`, ask the terminal add-ons question. If they already have `paste-preview`, ask which terminal they use and pass `--terminal`: that repairs a preview that never showed in Rex. If it says the house rules were added, go over them as in step 8.
 
 - **Add something:** `--update --with <names>`.
 - **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.
@@ -167,4 +186,5 @@ Run step 2, then the installer with `--update`. It updates what they have and ne
 1. `claude plugin uninstall workflows@claude-workflows --scope user`. Do the same for any other plugins they no longer want. For `adhd`, also delete `.i-have-adhd-always` in the config folder (deleting only that file keeps the plugin but turns always-on off).
 2. Remove the `impeccable`, `ui-ux-pro-max`, `security-audit` and `graphify` links from the config's `skills/` folder.
 3. Delete the lines between `<!-- claude-workflows:start` and `<!-- claude-workflows:end -->` in `CLAUDE.md`, plus the `# graphify` section if graphify was installed. A `CLAUDE.md.bak.*` backup sits next to it.
-4. Delete `workflows.local.md` next to `CLAUDE.md` if they no longer want their additions, and `~/.claude-workflows-backups/` once they no longer need to undo an audit.
+4. Delete the lines from `# claude-workflows: lets Claude Code draw images in Rex` to `# claude-workflows: end` in `~/.zshenv` (or their bash profile), if they're there.
+5. Delete `workflows.local.md` next to `CLAUDE.md` if they no longer want their additions, and `~/.claude-workflows-backups/` once they no longer need to undo an audit.

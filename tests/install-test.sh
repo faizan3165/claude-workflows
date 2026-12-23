@@ -12,7 +12,7 @@ printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && cat "%s/plugins.json
 chmod +x "$T/bin/claude"
 echo '[]' >"$T/plugins.json"
 
-install() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
+install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
 check() { case $2 in *"$3"*) ok "$1" ;; *) bad "$1 (missing: $3)" ;; esac; }
 check_not() { case $2 in *"$3"*) bad "$1 (found: $3)" ;; *) ok "$1" ;; esac; }
 
@@ -73,7 +73,7 @@ for mod in byebye paste-preview dev-servers; do check "$mod installs from this r
 
 # Real runs from here: --without all needs no network, and the stub `claude` does nothing.
 rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
-real() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
+real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
 real --dry-run >/dev/null; [ ! -e "$local_md" ] && ok "a dry run writes no house rules" || bad "a dry run wrote $local_md"
 out=$(real)
 check "house rules: a new install tells the user they are on" "$out" "House rules are on"
@@ -87,6 +87,27 @@ check "house rules: adding them keeps what was there" "$(cat "$local_md")" "# Mi
 ## Conventions
 - tabs
 "
+
+# Image preview: Rex needs a setting in place before Claude Code starts, the other terminals don't.
+preview() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update --with paste-preview "$@" 2>&1; }
+forced() { env -i HOME="$T/home" TERM_PROGRAM="$2" "$1" -c ". '$3'; echo \"[\$CLAUDE_CODE_FORCE_TERMINAL_IMAGES]\""; }
+zshenv=$T/home/.zshenv
+preview --terminal ghostty,kitty >/dev/null; [ ! -e "$zshenv" ] && ok "preview: kitty and Ghostty change no shell file" || bad "preview: wrote $zshenv without Rex"
+real --terminal rex >/dev/null; [ ! -e "$zshenv" ] && ok "preview: Rex without the preview changes no shell file" || bad "preview: wrote $zshenv without the preview"
+printf 'export MINE=1' >"$zshenv"
+preview --terminal rex --dry-run >/dev/null; check "preview: a dry run changes no shell file" "$(cat "$zshenv")#" "export MINE=1#"
+check "preview: Rex tells the user to open a new tab" "$(preview --terminal kitty,rex)" "new Rex tab"
+check "preview: keeps what was in the file" "$(cat "$zshenv")" "export MINE=1
+"
+check "preview: on in Rex" "$(forced sh rex "$zshenv")" "[1]"
+check "preview: off in other terminals" "$(forced sh Apple_Terminal "$zshenv")" "[]"
+preview --terminal rex >/dev/null; [ "$(grep -c 'claude-workflows: end' "$zshenv")" = 1 ] && ok "preview: a second run adds nothing" || bad "preview: the lines were added twice"
+rm "$zshenv"; TERMINAL_NOW=rex preview >/dev/null; check "preview: Rex is noticed without --terminal" "$(cat "$zshenv")" "FORCE_TERMINAL_IMAGES=1"
+touch "$T/home/.profile"; SHELL_NOW=/bin/bash preview --terminal rex >/dev/null
+check "preview: bash uses the profile it already reads" "$(forced bash rex "$T/home/.profile")" "[1]"
+check "preview: an unknown shell is left to Claude" "$(SHELL_NOW=/bin/fish preview --terminal rex)" "startup file of /bin/fish"
+out=$(install --terminal iterm); code=$?
+[ $code = 2 ] && ok "--terminal: an unknown name exits 2" || bad "--terminal: an unknown name exited $code"
 
 # Claude Code refuses a mod when it is too old for it.
 for mod in byebye paste-preview dev-servers; do

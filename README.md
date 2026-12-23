@@ -69,9 +69,9 @@ Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows
 /plugin install byebye --marketplace faizan3165/claude-workflows
 ```
 
-**`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer, and install on their own the same way as `byebye`.
+**`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer. `dev-servers` also installs on its own the same way as `byebye`, and so does `paste-preview` in Ghostty and kitty; for Rex, use the setup.
 
-- **`paste-preview`**: paste a screenshot and a large preview fills the chat area while the prompt stays free. Typing or Esc hides it; clicking `[Image #1]` in the prompt shows it again. It needs macOS and kitty or Ghostty, and does nothing inside tmux or over SSH. Another terminal that supports kitty graphics works if you set `CLAUDE_CODE_FORCE_TERMINAL_IMAGES=1` before starting Claude Code.
+- **`paste-preview`**: paste a screenshot and a large preview fills the chat area while the prompt stays free. Typing or Esc hides it; clicking `[Image #1]` in the prompt shows it again. It needs macOS and Rex, Ghostty or kitty, and does nothing inside tmux or over SSH. In Rex, Claude Code needs a setting before it starts: setup asks which terminal you use and adds it for you.
 - **`dev-servers`**: every server Claude starts in the background gets a coloured pill above the prompt. Click one for a live, scrollable log, or use the keys below. It needs `lsof` and is tested on macOS only.
 
 | Key | Does |
@@ -113,6 +113,7 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 - One marked block in `CLAUDE.md`, backed up before any change. Re-runs replace only that block. It imports `workflows.local.md`.
 - With the `adhd` extra, an empty `.i-have-adhd-always` file in the same folder. It switches the plugin on; delete it to switch it off.
 - `workflows.local.md` in the same folder, created with empty sections for your own additions and the three house rules. Setup adds the house rules once; after that, re-runs and plugin updates never touch the file.
+- With `paste-preview` in Rex, a few marked lines in `~/.zshenv` (or your bash profile), backed up first.
 - The graphify CLI via `uv` or `pipx`.
 
 It doesn't touch permissions or other settings. Uninstall steps are at the end of [SETUP.md](SETUP.md).

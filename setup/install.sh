@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Installs the claude-workflows setup for Claude Code. Safe to re-run (it updates in place).
-# Usage: setup/install.sh [--with <names>|all] [--without <names>] [--update] [--dry-run] [--audit]
+# Usage: setup/install.sh [--with <names>|all] [--without <names>] [--terminal <names>] [--update] [--dry-run] [--audit]
 #   Installed unless left out: superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify
 #   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers
+#   --terminal: where they use Claude Code (rex, kitty, ghostty, other), for paste-preview. Default: the terminal this runs in
 #   --update touches only what is already installed, plus --with. --without never uninstalls. --no-graphify = --without graphify
 #
 # What it touches:
@@ -11,6 +12,7 @@
 #   - One marked block in $CLAUDE_CONFIG_DIR/CLAUDE.md (backed up before any change)
 #   - $CLAUDE_CONFIG_DIR/.i-have-adhd-always, the plugin's own on switch, only with the adhd extra
 #   - $CLAUDE_CONFIG_DIR/workflows.local.md for the user's own additions. Created if missing; the house rules are added once, nothing else in it changes
+#   - With paste-preview in Rex: a few marked lines in the shell's startup file (~/.zshenv, or bash's profile), backed up first
 #   - graphify CLI via uv or pipx; `graphify install` adds its skill and a short section to ~/.claude/CLAUDE.md (skip with --without graphify)
 # It never changes permissions, hooks or other settings. --audit then opens Claude Code on the guided setup audit.
 set -euo pipefail
@@ -22,9 +24,10 @@ ORIGIN=$(git -C "$(dirname "${BASH_SOURCE[0]}")" remote get-url origin 2>/dev/nu
 SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-${ORIGIN:-faizan3165/claude-workflows}}
 BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
 RULES="$(dirname "$BLOCK")/house-rules.md"
+REX_IMAGES="$(dirname "$BLOCK")/rex-images.sh"
 CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify"
 EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers"
-WITH="" WITHOUT="" SKIPPED="" UPDATE=0 DRY_RUN=0 AUDIT=0
+TERMINAL=${TERM_PROGRAM:-} WITH="" WITHOUT="" SKIPPED="" UPDATE=0 DRY_RUN=0 AUDIT=0
 export PATH="$HOME/.local/bin:$PATH"
 
 while [ $# -gt 0 ]; do
@@ -33,16 +36,23 @@ while [ $# -gt 0 ]; do
     --with=*) WITH=${1#*=}; shift ;;
     --without) WITHOUT=$WITHOUT,${2?--without needs a comma-separated list}; shift 2 ;;
     --without=*) WITHOUT=$WITHOUT,${1#*=}; shift ;;
+    --terminal) TERMINAL=${2?--terminal needs a comma-separated list}; check_terminal=1; shift 2 ;;
+    --terminal=*) TERMINAL=${1#*=}; check_terminal=1; shift ;;
     --no-graphify) WITHOUT=$WITHOUT,graphify; shift ;;
     --update) UPDATE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --audit) AUDIT=1; shift ;;
-    -h|--help) sed -n '2,6p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,7p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
-WITH=${WITH//[[:space:]]/} WITHOUT=${WITHOUT//[[:space:]]/}
+WITH=${WITH//[[:space:]]/} WITHOUT=${WITHOUT//[[:space:]]/} TERMINAL=${TERMINAL//[[:space:]]/}
+if [ -n "${check_terminal:-}" ]; then
+  for name in ${TERMINAL//,/ }; do
+    case $name in rex|kitty|ghostty|other) ;; *) echo "unknown terminal: $name (choose from: rex kitty ghostty other)" >&2; exit 2 ;; esac
+  done
+fi
 for name in ${WITH//,/ } ${WITHOUT//,/ }; do
   case " $CORE $EXTRAS all " in *" $name "*) ;; *) echo "unknown name: $name (choose from: $CORE $EXTRAS all)" >&2; exit 2 ;; esac
 done
@@ -114,9 +124,26 @@ pick_plugin ponytail DietrichGebert/ponytail ponytail@ponytail
 pick_plugin adhd ayghri/i-have-adhd i-have-adhd@i-have-adhd
 pick_plugin hallmark nutlope/hallmark hallmark@hallmark
 pick_plugin marketing coreyhaines31/marketingskills marketing-skills@marketingskills
+rex_images() { # kitty and Ghostty need nothing
+  local file
+  listed "$TERMINAL" rex || return 0
+  case ${SHELL##*/} in
+    zsh) file=${ZDOTDIR:-$HOME}/.zshenv ;;
+    bash) for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do [ -e "$file" ] && break; done ;;
+    *) echo "! paste-preview needs the lines in $REX_IMAGES in the startup file of ${SHELL:-an unknown shell}. Tell the user, and add them for them in that shell's syntax."; return 0 ;;
+  esac
+  if grep -qs CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$file"; then echo "= $file already lets Claude Code draw images in Rex"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then echo "+ let Claude Code draw images in Rex: add a few lines to $file"; return 0; fi
+  if [ -s "$file" ]; then cp "$file" "$file.bak.$(date +%Y%m%d%H%M%S)"; fi
+  { echo; cat "$REX_IMAGES"; } >> "$file"
+  echo "! Added a few lines to $file so Claude Code can draw images in Rex. Tell the user to start it in a new Rex tab; old tabs don't have them."
+}
+
 # Claude Code refuses a mod when it is older than the mod needs; the rest still installs.
 for mod in byebye paste-preview dev-servers; do
-  if pick "$mod" installed "$mod@claude-workflows"; then plugin "$mod@claude-workflows" || SKIPPED="$SKIPPED,$mod"; fi
+  pick "$mod" installed "$mod@claude-workflows" || continue
+  if ! plugin "$mod@claude-workflows"; then SKIPPED="$SKIPPED,$mod"
+  elif [ "$mod" = paste-preview ]; then rex_images; fi
 done
 # The adhd plugin stays off until this file exists.
 if listed "$WITH" adhd && ! listed "$WITHOUT" adhd; then run touch "$CONFIG_DIR/.i-have-adhd-always"; fi
