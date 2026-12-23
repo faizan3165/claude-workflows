@@ -11,6 +11,11 @@
       "name": "workflows",
       "source": "./plugins/workflows",
       "description": "Routes plain requests to skill chains, runs a full pre-PR gate for any stack, orchestrates design skills, maps codebases with graphify, and carries Next.js App Router conventions."
+    },
+    {
+      "name": "byebye",
+      "source": "./plugins/byebye",
+      "description": "Say goodbye (\"let's log off\", \"byebyeee\") and Claude wraps up, then the session closes 5 seconds after its last message."
     }
   ]
 }

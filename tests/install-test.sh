@@ -17,15 +17,16 @@ check() { case $2 in *"$3"*) ok "$1" ;; *) bad "$1 (missing: $3)" ;; esac; }
 check_not() { case $2 in *"$3"*) bad "$1 (found: $3)" ;; *) ok "$1" ;; esac; }
 
 out=$(install)
-check "default: names every extra left out" "$out" "Not installed: ponytail,adhd,hallmark,marketing."
-check "default: prints the command that adds them" "$out" "--update --with ponytail,adhd,hallmark,marketing"
+check "default: names every extra left out" "$out" "Not installed: ponytail,adhd,hallmark,marketing,byebye."
+check "default: prints the command that adds them" "$out" "--update --with ponytail,adhd,hallmark,marketing,byebye"
 check "default: installs the core" "$out" "install superpowers@claude-plugins-official"
 check_not "default: installs no extra" "$out" "install hallmark@hallmark"
+check_not "default: leaves the goodbye mod out" "$out" "install byebye"
 
 out=$(install --with 'adhd, hallmark')
 check "a space after the comma keeps the second name" "$out" "install hallmark@hallmark"
 check "adhd is switched on, not just installed" "$out" "touch $T/home/.claude/.i-have-adhd-always"
-check "names only the extras left out" "$out" "Not installed: ponytail,marketing."
+check "names only the extras left out" "$out" "Not installed: ponytail,marketing,byebye."
 
 out=$(install --with all)
 check "all installs marketing" "$out" "install marketing-skills@marketingskills"
@@ -45,7 +46,7 @@ for flag in --with --without; do
   check "$flag: an unknown name is shown" "$out" "unknown name: i-have-adhd"
   check_not "$flag: an unknown name stops before installing" "$out" "plugin install"
   check "$flag without a list says so" "$(install $flag)" "$flag needs"
-  check "$flag with an empty list changes nothing" "$(install $flag '')" "Not installed: ponytail,adhd,hallmark,marketing."
+  check "$flag with an empty list changes nothing" "$(install $flag '')" "Not installed: ponytail,adhd,hallmark,marketing,byebye."
 done
 
 printf '[\n  {\n    "id": "workflows@claude-workflows"\n  },\n  {\n    "id": "i-have-adhd@i-have-adhd"\n  }\n]\n' >"$T/plugins.json"
@@ -68,6 +69,7 @@ check "--update updates graphify when this profile has it" "$(install --update)"
 out=$(install --update --with diagram-design)
 check "--update --with adds one piece" "$out" "install diagram-design@diagram-design"
 check_not "--update --with adds only that piece" "$out" "install superpowers"
+check "byebye installs from this repo's marketplace" "$(install --with byebye)" "install byebye@claude-workflows"
 
 # Real runs from here: --without all needs no network, and the stub `claude` does nothing.
 rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
@@ -85,5 +87,11 @@ check "house rules: adding them keeps what was there" "$(cat "$local_md")" "# Mi
 ## Conventions
 - tabs
 "
+
+# Claude Code refuses the goodbye mod when it is too old for it.
+printf '#!/bin/sh\n[ "$2 $3" = "install byebye@claude-workflows" ] && exit 1\nexit 0\n' >"$T/bin/claude"
+out=$(HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update --with byebye 2>&1); code=$?
+[ $code = 0 ] && ok "a refused byebye doesn't stop the install" || bad "a refused byebye exited $code"
+check "a refused byebye is reported" "$out" "marketing,byebye,"
 
 exit $fail

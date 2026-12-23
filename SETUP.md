@@ -68,7 +68,18 @@ Ask these together, in one dialog. Leave out options they already have installed
 
 **Check my current setup** (yes or no): "Want me to check your current Claude Code setup first (rules, skills, hooks, profiles, secrets in config)? I walk you through what I find, and each change needs your yes and is backed up." Ask only if a `CLAUDE.md`, rules or skills already exist, and recommend yes then.
 
-Ask a second time only if one of these applies:
+Then ask a second dialog. It always has the goodbye question:
+
+**Goodbye mode** (yes or no, just for fun): "Want Claude to close the session when you say goodbye? Say "let's log off" or "byebyeeee" (any number of e's): it wraps up, says bye, and the session closes itself 5 seconds later."
+
+| Option | What it means | Installer name |
+|---|---|---|
+| Yes | Typing during those 5 seconds keeps the session open, and `claude --resume` brings a closed one back | `byebye` |
+| No thanks | Sessions stay open until they close them | |
+
+It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer. If step 1 showed an older one, tell them `claude update` comes first.
+
+Add these to the same dialog if they apply:
 - **More than one Claude profile** in step 3: which one to install into.
 - **They picked landing pages:** which design lead to use: taste-skill (recommended), hallmark (`hallmark` instead of `taste-skill`) or both.
 
@@ -130,12 +141,13 @@ Tell them to restart Claude Code and talk in plain words, with 2 or 3 examples t
 - "is this ready for a PR?" → full pre-PR gate
 - "polish the settings screen" → design workflow
 - "explain how this repo is put together" → codebase map
+- "byebyeeee" → wraps up and closes the session (only with `byebye`)
 
 Finish with what you left out and that they can add it any time by asking you.
 
 ## Updating or changing things later
 
-Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. If it says the house rules were added, go over them as in step 8.
+Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. If it says the house rules were added, go over them as in step 8.
 
 - **Add something:** `--update --with <names>`.
 - **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.

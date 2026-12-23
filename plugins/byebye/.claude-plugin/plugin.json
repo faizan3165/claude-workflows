@@ -1,0 +1,13 @@
+{
+  "name": "byebye",
+  "version": "0.1.0",
+  "description": "Say goodbye (\"let's log off\", \"byebyeee\") and Claude wraps up, then the session closes 5 seconds after its last message.",
+  "author": {
+    "name": "faizan3165"
+  },
+  "repository": "https://github.com/faizan3165/claude-workflows",
+  "license": "MIT",
+  "engines": {
+    "claude-code": ">=2.1.353"
+  }
+}

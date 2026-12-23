@@ -12,7 +12,7 @@ Paste this to Claude Code:
 
 > Read https://raw.githubusercontent.com/faizan3165/claude-workflows/main/SETUP.md and set me up.
 
-Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps), shows you the plan, and installs only after your yes. Three house rules are on by default (no AI credit in commits, push back on ideas, short replies): Claude goes over them with you, and you can drop any or add your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
+Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps, a goodbye mode), shows you the plan, and installs only after your yes. Three house rules are on by default (no AI credit in commits, push back on ideas, short replies): Claude goes over them with you, and you can drop any or add your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
 
 ```bash
 git clone --depth 1 https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
@@ -59,6 +59,13 @@ Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows
 | `adhd` | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) |
 | `hallmark` | [nutlope/hallmark](https://github.com/nutlope/hallmark) |
 | `marketing` | [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) |
+| `byebye` | This repo, [plugins/byebye](plugins/byebye) |
+
+**`byebye` is the fun one.** Say "let's log off" or "byebyeeee" (any number of e's). Claude stops what it started, updates your notes, tells you about uncommitted work and says bye, then the session closes itself 5 seconds later. It stays open if Claude still needs an answer from you or you start typing, and `claude --resume` brings a closed session back. It needs Claude Code 2.1.353 or newer. To get only this, without the rest of the setup, type this in Claude Code:
+
+```
+/plugin install byebye --marketplace faizan3165/claude-workflows
+```
 
 ## How it behaves
 
