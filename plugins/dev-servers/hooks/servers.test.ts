@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { afterStop, cleanLog, neighbour, pillsFor, quote, readProbe, logLines, thumb } from './servers'
+import { afterStop, cleanLog, labelFor, neighbour, parseServices, pillsFor, quote, readProbe, readServices, logLines, thumb } from './servers'
 
 const tasks = [
   { id: 'a', output: '/t/a' },
@@ -22,6 +22,49 @@ describe('readProbe', () => {
     const known = [{ key: 'a-3000', task: 'a', name: 'frontend', port: 3000, log: '/t/a' }]
     expect(readProbe('alive\t/t/a\t42\n', tasks, known).servers).toEqual(known)
     expect(readProbe('', tasks, known).servers).toEqual([])
+  })
+})
+
+describe('background tasks without a port', () => {
+  test('show under their label with the log their output goes to', async () => {
+    const labelled = [{ id: 'w', output: '/t/w', label: 'notifications:worker:loop' }]
+    const { servers } = readProbe('alive\t/t/w\t7\nout\t/t/w\t/logs/worker.log\n', labelled, [])
+    expect(servers).toEqual([
+      { key: 'w-task', task: 'w', name: 'notifications:worker:loop', port: 0, log: '/logs/worker.log' },
+    ])
+  })
+
+  test('started before labels existed, take the name of their npm script', async () => {
+    const stdout = 'alive\t/t/a\t9\ncmd\t/t/a\t/bin/zsh -c npm run cron:loop > /x.log\ncmd\t/t/a\tnode --import tsx scripts/cron.ts\n'
+    expect(readProbe(stdout, tasks, []).servers[0]?.name).toBe('cron:loop')
+    const stale = [{ key: 'a-task', task: 'a', name: 'task', port: 0, log: '/t/a' }]
+    expect(readProbe(stdout, tasks, stale).servers[0]?.name).toBe('cron:loop')
+  })
+
+  test('switch to a port pill once they listen', async () => {
+    const known = [{ key: 'a-task', task: 'a', name: 'dev', port: 0, log: '/t/a' }]
+    const { servers } = readProbe('alive\t/t/a\t42\nlisten\t/t/a\t3000\t/w/web\t/t/a\n', tasks, known)
+    expect(servers).toEqual([{ key: 'a-3000', task: 'a', name: 'web', port: 3000, log: '/t/a' }])
+  })
+})
+
+test('labelFor names a task by its npm script or its command', async () => {
+  expect(labelFor('cd /w/app && npm run notifications:worker:loop > /tmp/w.log 2>&1')).toBe('notifications:worker:loop')
+  expect(labelFor('pnpm dev --port 4000')).toBe('dev')
+  expect(labelFor('PORT=1 node scripts/worker.js | tee out.log')).toBe('node worker.js')
+  expect(labelFor('cd /w')).toBe('task')
+})
+
+describe('services from .claude/dev-servers.json', () => {
+  test('keeps only entries with a name and a port', async () => {
+    const text = JSON.stringify({ services: [{ name: 'redis', port: 6379 }, { name: 'bad' }, { name: 'pg', port: 5432, log: '/l/pg.log' }] })
+    expect(parseServices(text)).toEqual([{ name: 'redis', port: 6379 }, { name: 'pg', port: 5432, log: '/l/pg.log' }])
+    expect(parseServices('not json')).toEqual([])
+  })
+
+  test('marks a service down when nothing listens on its port', async () => {
+    const shown = readServices('up\t6379\n', [{ name: 'redis', port: 6379 }, { name: 'pg', port: 5432 }])
+    expect(shown.map(({ name, isDown }) => [name, isDown])).toEqual([['redis', false], ['pg', true]])
   })
 })
 

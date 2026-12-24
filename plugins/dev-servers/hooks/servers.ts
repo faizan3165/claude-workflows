@@ -1,4 +1,4 @@
-import type { Server, Task } from '../types'
+import type { Server, Service, Task } from '../types'
 
 const FIRST_EPHEMERAL_PORT = 49152
 export const MAX_LINES = 500
@@ -14,6 +14,13 @@ while [ $# -gt 0 ]; do
   fi
   [ -n "$group" ] && kill -0 -- "-$group" 2>/dev/null || continue
   printf 'alive\\t%s\\t%s\\n' "$output" "$group"
+  out=$output
+  for pid in $(pgrep -g "$group" 2>/dev/null); do
+    file=$(lsof -nP -a -p "$pid" -d 1 -Fn 2>/dev/null | sed -n 's/^n//p')
+    [ -f "$file" ] && out=$file
+    printf 'cmd\\t%s\\t%s\\n' "$output" "$(ps -o command= -p "$pid" 2>/dev/null | tr '\\t' ' ')"
+  done
+  printf 'out\\t%s\\t%s\\n' "$output" "$out"
   for pid in $(lsof -nP -t -a -g "$group" -iTCP -sTCP:LISTEN 2>/dev/null); do
     folder=$(lsof -nP -a -p "$pid" -d cwd -Fn | sed -n 's/^n//p')
     log=$(lsof -nP -a -p "$pid" -d 1 -Fn | sed -n 's/^n//p')
@@ -24,6 +31,60 @@ while [ $# -gt 0 ]; do
   done
 done
 `
+
+export const SERVICE_PROBE = `
+for port; do
+  lsof -nP -t -iTCP:"$port" -sTCP:LISTEN >/dev/null 2>&1 && printf 'up\\t%s\\n' "$port"
+done
+`
+
+const MAX_LABEL = 28
+
+export function labelFor(command: string): string {
+  const steps = command
+    .split(/&&|\|\||;/)
+    .map(step => step.trim())
+    .filter(step => step && !/^(cd|export|source|\.)\s/.test(step))
+  const step = (steps.at(-1) ?? '').split(/\s\d*>|\s\|/)[0] ?? ''
+  const script = step.match(/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)/)?.[1]
+  const [program, ...rest] = step.split(/\s+/).filter(word => word && !word.includes('='))
+  const target = rest.find(word => !word.startsWith('-'))
+  const name = script ?? [program?.split('/').pop(), target?.split('/').pop()].filter(Boolean).join(' ')
+  return (name || 'task').slice(0, MAX_LABEL)
+}
+
+function labelFromProcesses(rows: readonly string[][], output: string): string {
+  const commands = rows.flatMap(([kind, owner, command]) => (kind === 'cmd' && owner === output && command ? [command] : []))
+  const runner = commands.find(command => /\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?[\w:.-]+/.test(command))
+  return labelFor(runner ?? commands.at(-1) ?? '')
+}
+
+export function readServices(stdout: string, services: readonly Service[]): Server[] {
+  const up = new Set(stdout.split('\n').flatMap(line => (line.startsWith('up\t') ? [Number(line.slice(3))] : [])))
+  return services.map(({ name, port, log }) => ({
+    key: `service-${port}`,
+    task: '',
+    name,
+    port,
+    log: log ?? '',
+    isService: true,
+    isDown: !up.has(port),
+  }))
+}
+
+export function parseServices(text: string): Service[] {
+  try {
+    const list: unknown = JSON.parse(text)?.services
+    if (!Array.isArray(list)) return []
+    return list.flatMap(item =>
+      item && typeof item.name === 'string' && Number.isInteger(item.port) && item.port > 0
+        ? [{ name: item.name, port: item.port, ...(typeof item.log === 'string' ? { log: item.log } : {}) }]
+        : [],
+    )
+  } catch {
+    return []
+  }
+}
 
 export const quote = (text: string) => `'${text.replaceAll("'", `'\\''`)}'`
 
@@ -48,11 +109,13 @@ export function readProbe(stdout: string, tasks: readonly Task[], known: readonl
   })
 
   const found = listeners(stdout)
-  const servers = alive.flatMap(({ id, output }): Server[] => {
+  const servers = alive.flatMap(({ id, output, label }): Server[] => {
     const own = found.filter(({ owner }) => owner === output)
-    return own.length > 0
-      ? own.map(({ name, port, log }) => ({ key: `${id}-${port}`, task: id, name, port, log }))
-      : known.filter(({ task }) => task === id)
+    if (own.length > 0) return own.map(({ name, port, log }) => ({ key: `${id}-${port}`, task: id, name, port, log }))
+    const kept = known.filter(({ task }) => task === id)
+    if (kept.some(({ port }) => port > 0)) return kept
+    const log = rows.find(([kind, owner]) => kind === 'out' && owner === output)?.[2] || output
+    return [{ key: `${id}-task`, task: id, name: label ?? labelFromProcesses(rows, output), port: 0, log }]
   })
 
   return { alive, servers }

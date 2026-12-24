@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register, Timer } from 'claude-code'
 
-import { afterStop, cleanLog, logLines, MAX_LINES, neighbour, PILLS, pillsFor, PROBE, quote, readProbe, thumb } from './servers'
+import { afterStop, cleanLog, labelFor, logLines, MAX_LINES, neighbour, parseServices, PILLS, pillsFor, PROBE, quote, readProbe, readServices, SERVICE_PROBE, thumb } from './servers'
 
 import type { Server, Task, View } from '../types'
 
@@ -17,6 +17,7 @@ const DOUBLE_TAP_MS = 1000
 const OVERSHOOT_MS = 500
 
 const tasks = atom({ plugin: 'dev-servers', key: 'tasks' } as const, [])
+const services = atom({ plugin: 'dev-servers', key: 'services' } as const, [])
 const servers = atom({ plugin: 'dev-servers', key: 'servers' } as const, [])
 const view = atom({ plugin: 'dev-servers', key: 'view' } as const, null)
 const seat = atom({ plugin: 'dev-servers', key: 'seat' } as const, null)
@@ -47,13 +48,17 @@ async function probe($: EngineInterface) {
   const { stdout } = await $.process.run(['sh', '-c', PROBE, 'probe', ...args])
   const known = await read($, servers)
   const found = readProbe(stdout, before, known)
+  const watched = await read($, services)
+  const ports = watched.map(({ port }) => String(port))
+  const up = ports.length > 0 ? (await $.process.run(['sh', '-c', SERVICE_PROBE, 'probe', ...ports])).stdout : ''
+  const all = [...found.servers, ...readServices(up, watched)]
 
-  const added = (all: readonly Task[]) => all.filter(task => !before.some(({ id }) => id === task.id))
-  await update($, tasks, all => [...found.alive, ...added(all)])
-  if (JSON.stringify(found.servers) !== JSON.stringify(known)) {
-    await update($, servers, () => found.servers)
+  const added = (list: readonly Task[]) => list.filter(task => !before.some(({ id }) => id === task.id))
+  await update($, tasks, list => [...found.alive, ...added(list)])
+  if (JSON.stringify(all) !== JSON.stringify(known)) {
+    await update($, servers, () => all)
   }
-  if ((await read($, tasks)).length === 0) {
+  if ((await read($, tasks)).length === 0 && watched.length === 0) {
     probing?.cancel()
     probing = undefined
   }
@@ -75,6 +80,7 @@ async function track($: EngineInterface, task: Task) {
 }
 
 async function readLog($: EngineInterface, { log }: Server) {
+  if (!log) return 'No log file set for this service in .claude/dev-servers.json'
   const command = `tail -c ${TAIL_BYTES} ${quote(log)}`
   const { exitCode, stdout } = await $.process.run(['sh', '-c', command])
   return exitCode === 0 ? cleanLog(stdout) : undefined
@@ -86,7 +92,7 @@ async function tail($: EngineInterface) {
   const { key } = open.server
   const latest = await readLog($, open.server)
   const text = isReading || latest === undefined ? open.text : latest
-  const isRunning = (await read($, servers)).some(server => server.key === key)
+  const isRunning = (await read($, servers)).some(server => server.key === key && !server.isDown)
   if (text === open.text && isRunning === open.isRunning) return
   await update($, view, now => (now?.server.key === key ? { ...now, text, isRunning } : now))
 }
@@ -121,7 +127,7 @@ async function show($: EngineInterface, server: Server, ink: string) {
   isReading = false
   base = hidden
   const row = (await read($, view))?.row ?? (isChatFree ? await placeRow($) : undefined)
-  await update($, view, () => ({ server, ink, text, isRunning: true, row }))
+  await update($, view, () => ({ server, ink, text, isRunning: !server.isDown, row }))
   tailing ??= $.clock.every(TAIL_MS, () => follow($))
 }
 
@@ -141,7 +147,7 @@ async function pick($: EngineInterface, key: string | null) {
 
 async function stop($: EngineInterface, server: Server) {
   const { task } = server
-  if (stopping.has(task)) return
+  if (server.isService || stopping.has(task)) return
   stopping.add(task)
   await end($, server).finally(() => stopping.delete(task))
 }
@@ -159,13 +165,16 @@ async function end($: EngineInterface, server: Server) {
   await refresh($)
 }
 
+const where = (server: Server) =>
+  server.port > 0 ? `http://localhost:${server.port}` : 'background task'
+
 function title($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], { ink, isRunning, server }: View) {
   const { Box, Text } = $.ui.resolve(e)
   return (
     <Box gap={1} flexShrink={0}>
       <Text color={isRunning ? ink : 'error'}>●</Text>
       <Text bold color={ink}>{server.name}</Text>
-      <Text dimColor>{`http://localhost:${server.port}`}</Text>
+      <Text dimColor>{where(server)}</Text>
       {!isRunning && <Text color="error">stopped</Text>}
       <Text dimColor>scroll to the end of the chat for full size</Text>
     </Box>
@@ -176,9 +185,12 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await forget($)
     await pick($, null)
-    if ((await read($, tasks)).length > 0) watch($)
+    const config = await $.process.run(['cat', `${e.cwd}/.claude/dev-servers.json`])
+    await update($, services, () => (config.exitCode === 0 ? parseServices(config.stdout) : []))
+    if ((await read($, tasks)).length > 0 || (await read($, services)).length > 0) watch($)
     // The rounded ends are Nerd Font glyphs, and Rex is the terminal known to bundle one.
-    isRound = (await $.env.get('TERM_PROGRAM')) === 'rex'
+    // A session Claude restarts itself drops TERM_PROGRAM but keeps Rex's own variables.
+    isRound = (await $.env.get('TERM_PROGRAM')) === 'rex' || Boolean(await $.env.get('REX_APP'))
     return next(e)
   })
 
@@ -242,7 +254,7 @@ export const register: Register = on => {
   on('ui.key', { component: 'Prompt', key: 'q' }, async ($, e, next) => {
     const open = await read($, view)
     if (!open || !e.ctrl) return next(e)
-    if (open.isRunning) void stop($, open.server)
+    if (open.isRunning && !open.server.isService) void stop($, open.server)
     return {}
   }).catch(($, e, next) => next(e))
 
@@ -251,7 +263,7 @@ export const register: Register = on => {
     if (ran.deny !== undefined || ran.isError || typeof ran.result !== 'object') return ran
 
     const { backgroundTaskId: id, backgroundOutputPath: output, backgroundEndsWithFinalResponse } = ran.result
-    if (id && output && !backgroundEndsWithFinalResponse) await track($, { id, output })
+    if (id && output && !backgroundEndsWithFinalResponse) await track($, { id, output, label: labelFor(e.command) })
     return ran
   }).catch(($, e, next) => next(e))
 
@@ -307,13 +319,13 @@ export const register: Register = on => {
     const inner = rows - 2
     const total = logLines(open.text, e.props.columns - CARD_SIDES, inner).length
     const bar = thumb(total, inner, back)
-    const where = `http://localhost:${open.server.port}`
-    const state = open.isRunning ? (back > 0 ? 'scrolled up' : 'live') : 'stopped'
-    const line = '─'.repeat(Math.max(0, width - open.server.name.length - where.length - state.length - 13))
+    const url = where(open.server)
+    const state = open.isRunning ? (back > 0 ? 'scrolled up' : 'live') : open.server.isService ? 'down' : 'stopped'
+    const line = '─'.repeat(Math.max(0, width - open.server.name.length - url.length - state.length - 13))
     return (
       <Box position="absolute" top={1} left={EDGE} width={width} height={rows} flexDirection="column">
         <Text color={open.ink} wrap="truncate">
-          ╭─ <Text color={open.isRunning ? open.ink : 'error'}>●</Text> <Text bold>{open.server.name}</Text> <Text dimColor>{where}</Text> {line} <Text color={open.isRunning ? undefined : 'error'}>{state}</Text> ─╮
+          ╭─ <Text color={open.isRunning ? open.ink : 'error'}>●</Text> <Text bold>{open.server.name}</Text> <Text dimColor>{url}</Text> {line} <Text color={open.isRunning ? undefined : 'error'}>{state}</Text> ─╮
         </Text>
         <Box justifyContent="space-between">
           <Text color={open.ink}>{Array(inner).fill('│').join('\n')}</Text>
@@ -339,6 +351,7 @@ export const register: Register = on => {
     const running = await read($, servers)
     const at = await read($, picked)
     const isPicked = running.some(server => server.key === at)
+    const isServicePicked = running.some(server => server.key === at && server.isService)
     isRowShown = running.length > 0 && !hasSurvey && !isCollapsed
     if ((running.length === 0 && !open) || hasSurvey) return next(e)
 
@@ -359,16 +372,16 @@ export const register: Register = on => {
           return (
             <Button key={server.key} plain onPress={() => press(() => (isOpen ? forget($) : show($, server, ink)))}>
               <Text color={paper}>{left}</Text>
-              <Text backgroundColor={paper} color={words} bold={isOpen || isAt}> {server.name} <Text dimColor={!isOpen && !isAt}>{server.port}</Text> </Text>
+              <Text backgroundColor={paper} color={words} bold={isOpen || isAt}> {server.name} {server.port > 0 && <Text dimColor={!isOpen && !isAt}>{server.port} </Text>}{server.isDown && <Text color="error">down </Text>}</Text>
               <Text color={paper}>{right}</Text>
             </Button>
           )
         })}
         {isPicked && (
-          <Text key="keys">  ←→ <Text dimColor>move</Text>{open?.server.key !== at && <Text>  enter <Text dimColor>log</Text></Text>}  <Text color="error">x</Text> <Text dimColor>stop</Text>  esc <Text dimColor>{open ? 'close log' : 'back'}</Text></Text>
+          <Text key="keys">  ←→ <Text dimColor>move</Text>{open?.server.key !== at && <Text>  enter <Text dimColor>log</Text></Text>}{!isServicePicked && <Text>  <Text color="error">x</Text> <Text dimColor>stop</Text></Text>}  esc <Text dimColor>{open ? 'close log' : 'back'}</Text></Text>
         )}
         {!isPicked && !open && <Text key="select" dimColor>  ↓ to select</Text>}
-        {!isPicked && open?.isRunning && (
+        {!isPicked && open?.isRunning && !open.server.isService && (
           <Button key="stop" plain onPress={() => stop($, open.server)}>  <Text color="error">stop</Text> <Text dimColor>ctrl+q</Text></Button>
         )}
         {!isPicked && open && (
