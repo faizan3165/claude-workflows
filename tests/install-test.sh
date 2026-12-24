@@ -127,6 +127,52 @@ for mod in byebye paste-preview dev-servers; do
   check "a refused $mod is reported" ",$(printf '%s' "$out" | sed -n 's/^! Not installed: \(.*\)\. Tell.*/\1/p')," ",$mod,"
 done
 
+# Automatic updates: one switch in settings.json, and a no is remembered.
+settings=$T/home/.claude/settings.json
+printf '#!/bin/sh\nexit 0\n' >"$T/bin/claude"
+auto() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update "$@" 2>&1; }
+declared() { printf '{\n  "env": {"KEEP": "a{b"},\n  "extraKnownMarketplaces": {\n    "other": {\n      "source": {"source": "github", "repo": "a/b"}\n    },\n    "claude-workflows": {\n      "source": {\n        "source": "github",\n        "repo": "x/y"\n      }\n    }\n  },\n  "enabledPlugins": {"workflows@claude-workflows": true}\n}\n' >"$settings"; }
+rm -f "$settings"
+check "auto-update: no settings file doesn't stop the install" "$(auto --auto-update on)" "== Done."
+declared; cp "$settings" "$T/before.json"
+check "auto-update: never asked is reported" "$(auto)" "never asked about automatic updates"
+cmp -s "$settings" "$T/before.json" && ok "auto-update: nothing changes without the option" || bad "auto-update: settings changed without the option"
+check "auto-update: dry run says what it does" "$(auto --auto-update on --dry-run)" "+ turn automatic updates on"
+cmp -s "$settings" "$T/before.json" && ok "auto-update: a dry run changes nothing" || bad "auto-update: a dry run changed settings"
+auto --auto-update on >/dev/null
+sed '/"autoUpdate": true,/d' "$settings" | cmp -s - "$T/before.json" && ok "auto-update: on adds one line and keeps the rest" || bad "auto-update: on changed something else"
+[ "$(grep -A1 '"claude-workflows": {' "$settings" | grep -c '"autoUpdate": true')" = 1 ] && ok "auto-update: only for this marketplace" || bad "auto-update: wrong marketplace"
+ls "$settings".bak.* >/dev/null 2>&1 && ok "auto-update: settings are backed up" || bad "auto-update: no backup"
+check_not "auto-update: on is not asked again" "$(auto)" "never asked"
+auto --auto-update off >/dev/null
+[ "$(grep -c '"autoUpdate": false' "$settings")$(grep -c '"autoUpdate": true' "$settings")" = 10 ] && ok "auto-update: off flips the same line" || bad "auto-update: off"
+check_not "auto-update: a no is not asked again" "$(auto)" "never asked"
+auto --auto-update maybe >/dev/null; code=$?
+[ $code = 2 ] && ok "auto-update: anything but on or off exits 2" || bad "auto-update: a bad value exited $code"
+
+# The stable branch: people who installed from main are moved over, forks and other sources are left alone.
+moved() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache CLAUDE_WORKFLOWS_SOURCE=$1 PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update "${@:2}" 2>&1; }
+OURS=faizan3165/claude-workflows
+printf '#!/bin/sh\necho "$*" >>"%s/calls"\nexit 0\n' "$T" >"$T/bin/claude"
+declared; sed "s#x/y#$OURS#" "$settings" >"$T/before.json"; cp "$T/before.json" "$settings"
+check "stable: dry run says it" "$(moved $OURS --dry-run)" "+ get updates from the tested stable branch"
+cmp -s "$settings" "$T/before.json" && ok "stable: a dry run changes nothing" || bad "stable: a dry run changed settings"
+: >"$T/calls"; out=$(moved $OURS)
+check "stable: an old install is moved" "$out" "+ updates now come from the tested stable branch"
+check "stable: added again from the branch" "$(cat "$T/calls")" "plugin marketplace add $OURS@stable"
+sed 's/, "ref": "stable"//' "$settings" | cmp -s - "$T/before.json" && [ "$(grep -c '"ref": "stable"' "$settings")" = 1 ] && ok "stable: only the branch is added to settings" || bad "stable: settings"
+check_not "stable: moved once" "$(moved $OURS)" "stable branch"
+moved $OURS --auto-update on >/dev/null
+[ "$(grep -c '"autoUpdate": true\|"ref": "stable"' "$settings")" = 2 ] && ok "stable: works together with auto-update" || bad "stable: with auto-update"
+declared; cp "$settings" "$T/before.json"; : >"$T/calls"; moved x/y >/dev/null
+cmp -s "$settings" "$T/before.json" && ok "stable: a fork's settings are left alone" || bad "stable: changed a fork's settings"
+check_not "stable: a fork installs from its default branch" "$(cat "$T/calls")" "@stable"
+printf '#!/bin/sh\ncase "$*" in *"marketplace add"*@stable) exit 1 ;; *"marketplace list"*) echo "\\"name\\": \\"claude-workflows\\"" ;; esac\nexit 0\n' >"$T/bin/claude"
+declared; sed "s#x/y#$OURS#" "$settings" >"$T/before.json"; cp "$T/before.json" "$settings"; out=$(moved $OURS)
+check "stable: a failed switch is reported" "$out" "! Could not switch to the stable branch"
+check "stable: a failed switch doesn't stop the update" "$out" "== Done."
+cmp -s "$settings" "$T/before.json" && ok "stable: a failed switch puts settings back" || bad "stable: settings not put back"
+
 # With a fixed version, `claude plugin update` keeps the old files until someone raises it. Without one, every commit is an update.
 for p in workflows byebye paste-preview dev-servers; do
   grep -q '"version"' "$(dirname "$INSTALL")/../plugins/$p/.claude-plugin/plugin.json" && bad "$p: a fixed version blocks updates" || ok "$p: no fixed version, so updates arrive"

@@ -1,0 +1,49 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scripts:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest]
+        suite: [install, scan]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tests/${{ matrix.suite }}-test.sh
+
+  plugins:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: claude plugin validate .
+      - run: |
+          for plugin in plugins/*/; do claude plugin validate "$plugin"; done
+          for mod in byebye paste-preview dev-servers; do claude plugin test "plugins/$mod"; done
+
+  stable:
+    needs: [scripts, plugins]
+    if: github.event_name == 'push' && github.repository == 'faizan3165/claude-workflows'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Move stable to this commit
+        run: gh api -X PATCH "repos/$GITHUB_REPOSITORY/git/refs/heads/stable" -f sha="$GITHUB_SHA" -F force=false
+        env:
+          GH_TOKEN: ${{ github.token }}

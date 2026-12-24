@@ -10,19 +10,21 @@ A Claude Code setup you can hand to your own Claude. You talk in plain words ("f
 
 Paste this to Claude Code:
 
-> Read https://raw.githubusercontent.com/faizan3165/claude-workflows/main/SETUP.md and set me up.
+> Read https://raw.githubusercontent.com/faizan3165/claude-workflows/stable/SETUP.md and set me up.
 
 Claude looks at what you already have, asks what you want (always-on modes, design, marketing, diagrams, security, codebase maps, a goodbye mode, terminal add-ons), shows you the plan, and installs only after your yes. Three house rules are on by default (no AI credit in commits, push back on ideas, short replies): Claude goes over them with you, and you can drop any or add your own. Cloning the repo and telling Claude "set this up" works too. To do it by hand:
 
 ```bash
-git clone --depth 1 https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
+git clone --depth 1 --branch stable https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
 bash ~/.cache/claude-workflows/repo/setup/install.sh --help     # what you can pick
 bash ~/.cache/claude-workflows/repo/setup/install.sh            # add --with <names> for extras, --without <names> to leave parts out
 ```
 
 Add `--audit` to open Claude Code on the setup audit straight after installing, or run `/workflows:audit-setup` any time.
 
-Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows/repo pull` and then the installer with `--update`: it updates what you have and never brings back something you left out.
+Restart Claude Code afterwards. **Updates:** setup asks whether you want them automatically. With a yes, Claude Code checks this repo a few minutes into a session and loads new versions of the workflows and mods the next time you start it. Updates come from the `stable` branch, which only moves to a new version after its tests pass on GitHub. They still run on your computer without you reviewing them first. Switch it any time in `/plugin`, Marketplaces, `claude-workflows`, or by asking Claude.
+
+The `CLAUDE.md` block, the linked skills and most other plugins only update when you ask Claude to "update claude-workflows". By hand, run `git -C ~/.cache/claude-workflows/repo pull` and then the installer with `--update`: it updates what you have and never brings back something you left out.
 
 ## What you get
 
@@ -43,7 +45,7 @@ Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows
 
 | | Source | License |
 |---|---|---|
-| superpowers (debugging, plans, TDD, verification) | [anthropics/claude-plugins-official](https://github.com/anthropics/claude-plugins-official) | see repo |
+| superpowers (debugging, plans, TDD, verification) | [obra/superpowers](https://github.com/obra/superpowers), through [Anthropic's marketplace](https://github.com/anthropics/claude-plugins-official) | MIT |
 | mattpocock-skills (code review, PR bodies, grilling) | [mattpocock/skills](https://github.com/mattpocock/skills) | MIT |
 | taste-skill (landing pages) | [Leonxlnx/taste-skill](https://github.com/Leonxlnx/taste-skill) | MIT |
 | diagram-design | [cathrynlavery/diagram-design](https://github.com/cathrynlavery/diagram-design) | MIT |
@@ -54,20 +56,20 @@ Restart Claude Code afterwards. To update, run `git -C ~/.cache/claude-workflows
 
 **Optional extras** (`--with`):
 
-| | Source |
-|---|---|
-| `ponytail` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) |
-| `adhd` | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) |
-| `hallmark` | [nutlope/hallmark](https://github.com/nutlope/hallmark) |
-| `marketing` | [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) |
-| `byebye` | This repo, [plugins/byebye](plugins/byebye) |
-| `paste-preview` | This repo, [plugins/paste-preview](plugins/paste-preview) |
-| `dev-servers` | This repo, [plugins/dev-servers](plugins/dev-servers) |
+| | Source | License |
+|---|---|---|
+| `ponytail` | [DietrichGebert/ponytail](https://github.com/DietrichGebert/ponytail) | MIT |
+| `adhd` | [ayghri/i-have-adhd](https://github.com/ayghri/i-have-adhd) | MIT |
+| `hallmark` | [nutlope/hallmark](https://github.com/nutlope/hallmark) | MIT |
+| `marketing` | [coreyhaines31/marketingskills](https://github.com/coreyhaines31/marketingskills) | MIT |
+| `byebye` | This repo, [plugins/byebye](plugins/byebye) | MIT |
+| `paste-preview` | This repo, [plugins/paste-preview](plugins/paste-preview) | MIT |
+| `dev-servers` | This repo, [plugins/dev-servers](plugins/dev-servers) | MIT |
 
 **`byebye` is the fun one.** Say "let's log off" or "byebyeeee" (any number of e's). Claude stops what it started, updates your notes, tells you about uncommitted work and says bye, then the session closes itself 5 seconds later. It stays open if Claude still needs an answer from you or you start typing, and `claude --resume` brings a closed session back. It needs Claude Code 2.1.353 or newer. To get only this, without the rest of the setup, type this in Claude Code:
 
 ```
-/plugin install byebye --marketplace faizan3165/claude-workflows
+/plugin install byebye --marketplace faizan3165/claude-workflows@stable
 ```
 
 **`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer. `dev-servers` also installs on its own the same way as `byebye`, and so does `paste-preview` in Ghostty and kitty; for Rex, use the setup.
@@ -117,8 +119,12 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 - With `paste-preview` in Rex, a few marked lines in `~/.zshenv` (or your bash profile), backed up first.
 - The graphify CLI via `uv` or `pipx`.
 
+- In `settings.json`, only this repo's marketplace entry: the `stable` branch it follows and your automatic updates answer. Backed up first.
+
 It doesn't touch permissions or other settings. Uninstall steps are at the end of [SETUP.md](SETUP.md).
 
 ## License
 
-MIT for the contents of this repo. Each upstream project keeps its own license.
+Everything in this repo is [MIT licensed](LICENSE), copyright faizan3165: use it, change it and share it, as long as you keep the copyright notice.
+
+The skills listed under "Installed from their own repos" and the extras from other repos belong to their authors. None of them are copied here: the installer gets each one from its own repo, under its own license.

@@ -22,7 +22,7 @@ Something missing or too old is yours to fix once they've said yes in step 5, no
 
 ```bash
 dir=${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo
-if [ -d "$dir/.git" ]; then git -C "$dir" pull --ff-only; else git clone --depth 1 https://github.com/faizan3165/claude-workflows "$dir"; fi
+if [ -d "$dir/.git" ]; then git -C "$dir" fetch --depth 1 origin stable && git -C "$dir" checkout -B stable FETCH_HEAD; else git clone --depth 1 --branch stable https://github.com/faizan3165/claude-workflows "$dir"; fi
 ```
 
 If you got this page from a web fetch, read `SETUP.md` again from that folder: a fetched page can be shortened. Read `setup/install.sh` too, before you run it.
@@ -73,7 +73,16 @@ Ask these together, in one dialog. Leave out options they already have installed
 
 **Check my current setup** (yes or no): "Want me to check your current Claude Code setup first (rules, skills, hooks, profiles, secrets in config)? I walk you through what I find, and each change needs your yes and is backed up." Ask only if a `CLAUDE.md`, rules or skills already exist, and recommend yes then.
 
-Then ask a second dialog. It always has the goodbye question:
+Then ask a second dialog. It always has the automatic updates and goodbye questions:
+
+**Automatic updates** (yes or no): "Want updates to come in by themselves? Claude Code checks this repo a few minutes into a session, and a new version loads the next time you start it."
+
+| Option | What it means | What you pass |
+|---|---|---|
+| Yes (recommended) | New versions of the workflows and mods arrive without asking. Each one has passed the tests on GitHub, but runs on their computer without them looking at it first | `--auto-update on` |
+| No | Nothing changes until they ask you to update | `--auto-update off` |
+
+It needs their own yes: use `off` if they told you to choose. It covers this repo's plugins only, not the `CLAUDE.md` block, the linked skills or most other plugins; those update when they ask you.
 
 **Goodbye mode** (yes or no, just for fun): "Want Claude to close the session when you say goodbye? Say "let's log off" or "byebyeeee" (any number of e's): it wraps up, says bye, and the session closes itself 5 seconds later."
 
@@ -104,7 +113,7 @@ Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin lis
 
 Tell them it stays off inside tmux and over SSH.
 
-Add these to the same dialog if they apply:
+Add these to the same dialog if they apply. A dialog holds four questions, so put any that don't fit in a third one:
 - **More than one Claude profile** in step 3: which one to install into.
 - **They picked landing pages:** which design lead to use: taste-skill (recommended), hallmark (`hallmark` instead of `taste-skill`) or both.
 
@@ -118,6 +127,7 @@ bash "${XDG_CACHE_HOME:-$HOME/.cache}/claude-workflows/repo/setup/install.sh" --
 
 - Leave out a flag if its list is empty. The installer stops on a name it doesn't know.
 - With `paste-preview`, add `--terminal <names>`.
+- Add `--auto-update on` or `--auto-update off`, their answer from step 4.
 - For another profile, put `CLAUDE_CONFIG_DIR=<folder>` in front. For the default `~/.claude` while another profile is active, put `env -u CLAUDE_CONFIG_DIR` in front.
 
 Tell them in plain words what goes in, what stays out and what gets changed, including anything from step 1 you'll install or update. Ask "Go ahead, or change something?" and repeat until they say yes.
@@ -139,6 +149,7 @@ First do what the plan says about step 1: updates, missing tools, old copies. Th
 - `claude plugin list` shows `workflows@claude-workflows` and every plugin they picked, and none they declined (unless they had it before).
 - The config's `skills/` folder has the skills they picked (`impeccable`, `ui-ux-pro-max`, `security-audit`, `graphify`).
 - `CLAUDE.md` contains the `claude-workflows:start` block exactly once.
+- Under "Automatic updates", the installer says they are on or off, as they chose. If it says it could not change them, set it with them in `/plugin`, Marketplaces, `claude-workflows`.
 - With `adhd`: `.i-have-adhd-always` exists in the config folder. The plugin stays off without it.
 - With `paste-preview` in Rex: `zsh -c 'TERM_PROGRAM=rex; . ~/.zshenv; echo $CLAUDE_CODE_FORCE_TERMINAL_IMAGES'` prints `1` (for bash, the same with the file the installer named).
 
@@ -177,9 +188,10 @@ Finish with what you left out and that they can add it any time by asking you.
 
 ## Updating or changing things later
 
-Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. For `paste-preview` and `dev-servers`, ask the terminal add-ons question. If they already have `paste-preview`, ask which terminal they use and pass `--terminal`: that repairs a preview that never showed in Rex. If it says the house rules were added, go over them as in step 8.
+Run step 2, then the installer with `--update`. It updates what they have and never brings back something they declined. It ends with a list of what isn't installed: ask if they want any of it now. For `byebye`, ask the goodbye question from step 4: they haven't seen it yet, and the name alone doesn't say that it closes sessions. For `paste-preview` and `dev-servers`, ask the terminal add-ons question. If they already have `paste-preview`, ask which terminal they use and pass `--terminal`: that repairs a preview that never showed in Rex. If it says they were never asked about automatic updates, ask that question from step 4 and pass the answer with `--auto-update`. If it says the house rules were added, go over them as in step 8.
 
 - **Add something:** `--update --with <names>`.
+- **Automatic updates on or off:** `--update --auto-update on` or `off`, or `/plugin`, Marketplaces, `claude-workflows`.
 - **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.
 
 ## Uninstalling
