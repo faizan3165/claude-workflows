@@ -154,6 +154,12 @@ done
 imports_of() { # <file>: "<line>:@<path>" for each import, skipping fenced code blocks like Claude Code does
   awk '/^[ \t]*(```|~~~)/ { fence = !fence; next } !fence && /^@[^ \t]/ { print NR ":" $1 }' "$1"
 }
+import_target() { # <@path> <importing file>: collapses ./ and ../ so a visited check sees one path per file
+  local target dir
+  target=$(expand_path "${1#@}" "$(dirname "$2")")
+  dir=$(cd "$(dirname "$target")" 2>/dev/null && pwd) && target=$dir/${target##*/}
+  printf '%s' "$target"
+}
 CONFIG_FILES=""
 queue=""
 while IFS= read -r p; do [ -f "$p/CLAUDE.md" ] && queue="$queue$p/CLAUDE.md"$'\n'; done <<<"$PROFILES"
@@ -176,9 +182,7 @@ while [ -n "$queue" ]; do
   esac
   while IFS=: read -r n ref; do
     [ -n "$ref" ] || continue
-    target=$(expand_path "${ref#@}" "$(dirname "$f")")
-    # collapse ./ and ../ so the visited check sees one path per file
-    tdir=$(cd "$(dirname "$target")" 2>/dev/null && pwd) && target=$tdir/${target##*/}
+    target=$(import_target "$ref" "$f")
     if [ -e "$target" ]; then
       emit CLAUDE_MD "IMPORT $(disp "$f"):$n -> $(disp "$target") ok"
       [ -f "$target" ] && queue="$queue$target"$'\n'
@@ -292,7 +296,7 @@ md_closure() { # <CLAUDE.md>: it plus every file it imports, recursively
     done_="$done_$f"$'\n'
     printf '%s\n' "$f"
     while IFS=: read -r _ ref; do
-      target=$(expand_path "${ref#@}" "$(dirname "$f")")
+      target=$(import_target "$ref" "$f")
       [ -f "$target" ] && todo="$todo$target"$'\n'
     done < <(imports_of "$f")
   done

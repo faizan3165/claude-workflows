@@ -91,6 +91,7 @@ C=$T/cycle
 mkdir -p "$C/.claude"
 printf '@./b.md\n' >"$C/.claude/CLAUDE.md"
 printf '@./CLAUDE.md\n@./b.md\n' >"$C/.claude/b.md"
+[ "$(HOME=$C CLAUDE_CONFIG_DIR=$C/.claude until_done bash "$SCAN")" = 0 ] && ok "a relative import cycle finishes within 3 seconds" || bad "a relative import cycle hangs the scan"
 out=$(HOME=$C CLAUDE_CONFIG_DIR=$C/.claude bash "$SCAN")
 n=$(grep -c '^IMPORT ' <<<"$out")
 [ "$n" = 3 ] && ok "a relative import cycle is read once" || bad "a relative import cycle was re-read ($n imports, want 3)"
