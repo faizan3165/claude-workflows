@@ -13,7 +13,7 @@ A gate for any repo. Commands are **discovered from the repo, never invented**. 
 
 ## Levels
 
-- **quick**: steps 0 to 3. For small fixes, docs-only diffs, and the end of debug/build workflows.
+- **quick**: steps 0 to 3, plus step 9 in its short form when the diff changes shared code. For small fixes, docs-only diffs, and the end of debug/build workflows.
 - **full**: steps 0 to 12. Default for "pre-pr", "is this ready", "review", and before any push or PR.
 
 ## Step 0: Scope
@@ -116,15 +116,9 @@ Run it when the diff touches auth, sessions, permissions, input parsing, file pa
 
 Read the diff against the repo's rule files and list each violation with file:line.
 
-## Step 9: Blast radius (full)
+## Step 9: Blast radius (full; short in quick)
 
-State it every time, even when it's small. Build it from your own searches as well as the agent's, because regressions usually live in the callers, not the diff.
-
-1. What changes, and which parts are shared.
-2. Who else uses them, by name.
-3. What could break, ranked, with how it would fail. "Low risk" is not an answer.
-4. What is not affected.
-5. What passes now but could degrade later: unbounded growth, a query that slows down at scale.
+Follow `workflows:blast-radius`: its full level here, its short level in quick. In full, state it every time, even when it's small, and use the Step 5 `Explore` agent's list instead of starting a second one. A caller it marks as broken is a blocker: fix it, then re-run the Step 2 gate.
 
 ## Step 10: Read every changed file (full)
 
@@ -150,4 +144,4 @@ Run the app and use the change end to end: through the real API, and through the
 | Files read | count |
 | Live test | passed / NOT RUN (why) |
 
-Then the blast radius, and **Ready: yes/no**. If no, name the one blocking item. For the quick level, include only steps 0 to 3. Commit and push are separate steps (see `workflows:router`, "ship it"); put the blast radius in the PR body.
+Then the blast radius, and **Ready: yes/no**. If no, name the one blocking item. For the quick level, include only steps 0 to 3 and the short blast radius (or "nothing shared changed"). Commit and push are separate steps (see `workflows:router`, "ship it"); put the blast radius in the PR body.

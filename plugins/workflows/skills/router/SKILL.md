@@ -1,6 +1,6 @@
 ---
 name: router
-description: Routes plain-language requests to the right skill chain so the user never has to name a skill. Use whenever someone asks to fix, debug, build, add, implement, review, check before a PR, ship, commit, push, audit, secure, design or polish UI, explain a codebase, draw a diagram, plan, or poke holes in a plan, and they did not name a skill.
+description: Routes plain-language requests to the right skill chain so the user never has to name a skill. Use whenever someone asks to fix, debug, build, add, implement, review, check before a PR, find out what a change could break, ship, commit, push, audit, secure, design or polish UI, explain a codebase, draw a diagram, plan, or poke holes in a plan, and they did not name a skill.
 ---
 
 # Workflow router
@@ -23,6 +23,7 @@ People talk in plain words. Pick the workflow from intent, name it in one line (
 | "build / add / implement X" | `superpowers:brainstorming` only if the ask is ambiguous → `superpowers:writing-plans` (skip under 3 files) → `superpowers:test-driven-development` → `workflows:pre-pr` quick → summary |
 | "review this / is this ok / check my changes" | `workflows:pre-pr` full, review steps only (no shipping) → ranked findings → offer fixes |
 | "pre-pr / before I push / is this ready / ready for review" | `workflows:pre-pr` full |
+| "what could this break / blast radius / ripple effect / who uses this / is it safe to change X" | `workflows:blast-radius` |
 | "ship it / commit / push / open a PR" | `workflows:pre-pr` (full, or quick for docs-only diffs) → commit → ask before pushing → PR body with `mattpocock-skills:pr` if they want a PR |
 | any UI or design work: build, redesign, polish, restyle, animate, critique, landing page | `workflows:design-workflow` |
 | writing or reviewing code in a Next.js App Router repo | `workflows:nextjs-stack` alongside the chain above |

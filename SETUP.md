@@ -166,6 +166,7 @@ Tell them to restart Claude Code (with `paste-preview` in Rex: open a new Rex ta
 - "why is the login test failing?" → debug workflow
 - "add CSV export to the reports page" → build workflow
 - "is this ready for a PR?" → full pre-PR gate
+- "what could this break?" → every place that uses the change, by name
 - "polish the settings screen" → design workflow
 - "explain how this repo is put together" → codebase map
 - "byebyeeee" → wraps up and closes the session (only with `byebye`)
