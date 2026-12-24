@@ -12,13 +12,20 @@ concurrency:
   group: test-${{ github.ref }}
   cancel-in-progress: true
 
+defaults:
+  run:
+    shell: bash
+
 jobs:
   scripts:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest]
-        suite: [install, scan]
+        os: [macos-latest, ubuntu-latest, windows-latest]
+        suite: [install, scan, probe]
+        exclude:
+          - os: windows-latest # dev-servers doesn't work there yet
+            suite: probe
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -26,7 +33,11 @@ jobs:
       - run: bash tests/${{ matrix.suite }}-test.sh
 
   plugins:
-    runs-on: macos-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
@@ -36,8 +47,20 @@ jobs:
           for plugin in plugins/*/; do claude plugin validate "$plugin"; done
           for mod in byebye paste-preview dev-servers; do claude plugin test "plugins/$mod"; done
 
+  real-install:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: bash tests/real-install.sh
+
   stable:
-    needs: [scripts, plugins]
+    needs: [scripts, plugins, real-install]
     if: github.event_name == 'push' && github.repository == 'faizan3165/claude-workflows'
     runs-on: ubuntu-latest
     permissions:

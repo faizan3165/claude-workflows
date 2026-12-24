@@ -26,6 +26,17 @@ Restart Claude Code afterwards. **Updates:** setup asks whether you want them au
 
 The `CLAUDE.md` block, the linked skills and most other plugins only update when you ask Claude to "update claude-workflows". By hand, run `git -C ~/.cache/claude-workflows/repo pull` and then the installer with `--update`: it updates what you have and never brings back something you left out.
 
+## Works on
+
+| | macOS | Linux and WSL | Windows |
+|---|---|---|---|
+| Setup, workflows, audit | Yes | Yes | With [Git for Windows](https://git-scm.com/downloads/win) |
+| `byebye` | Yes | Yes | Yes |
+| `dev-servers` | Yes | Yes, with `lsof` | Not yet |
+| `paste-preview` | In Rex, Ghostty and kitty | Not yet | Not yet |
+
+It is used every day on macOS. On Linux and Windows the tests and a real install run on GitHub for every change, but nobody has used it there daily yet. If something breaks, [open an issue](https://github.com/faizan3165/claude-workflows/issues). Setup only offers what works on your system.
+
 ## What you get
 
 **This repo's plugin, `workflows`:**
@@ -75,7 +86,7 @@ The `CLAUDE.md` block, the linked skills and most other plugins only update when
 **`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer. `dev-servers` also installs on its own the same way as `byebye`, and so does `paste-preview` in Ghostty and kitty; for Rex, use the setup.
 
 - **`paste-preview`**: paste a screenshot and a large preview fills the chat area while the prompt stays free. While it's open, new output from Claude waits behind it, and shows when you close it. Typing or Esc hides it; clicking `[Image #1]` in the prompt shows it again. It needs macOS and Rex, Ghostty or kitty, and does nothing inside tmux or over SSH. In Rex, Claude Code needs a setting before it starts: setup asks which terminal you use and adds it for you.
-- **`dev-servers`**: every server Claude starts in the background gets a coloured pill above the prompt. Click one for a live, scrollable log, or use the keys below. It needs `lsof` and is tested on macOS only. Background jobs with no port (a queue worker, a cron loop) get a pill named after their npm script, or after Claude's short description of the job, with the log their output goes to. Services that run outside Claude, such as Postgres or Redis from `brew services`, show too when the project lists them in `.claude/dev-servers.json`: `{"services": [{"name": "postgres", "port": 5432, "log": "/opt/homebrew/var/log/postgresql@16.log"}]}`. Their pill says `down` when nothing listens on the port; `x` never stops them.
+- **`dev-servers`**: every server Claude starts in the background gets a coloured pill above the prompt. Click one for a live, scrollable log, or use the keys below. It needs `lsof` and works on macOS and Linux. Background jobs with no port (a queue worker, a cron loop) get a pill named after their npm script, or after Claude's short description of the job, with the log their output goes to. Services that run outside Claude, such as Postgres or Redis from `brew services`, show too when the project lists them in `.claude/dev-servers.json`: `{"services": [{"name": "postgres", "port": 5432, "log": "/opt/homebrew/var/log/postgresql@16.log"}]}`. Their pill says `down` when nothing listens on the port; `x` never stops them.
 
 | Key | Does |
 |---|---|
@@ -112,13 +123,12 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 ## What the installer changes
 
 - Plugins at user scope (`claude plugin marketplace add` / `install`).
-- Symlinks in `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`) pointing to shallow clones in `~/.cache/claude-workflows-skills`.
+- Symlinks (junctions on Windows) in `~/.claude/skills` (or `$CLAUDE_CONFIG_DIR/skills`) pointing to shallow clones in `~/.cache/claude-workflows-skills`.
 - One marked block in `CLAUDE.md`, backed up before any change. Re-runs replace only that block. It imports `workflows.local.md`.
 - With the `adhd` extra, an empty `.i-have-adhd-always` file in the same folder. It switches the plugin on; delete it to switch it off.
 - `workflows.local.md` in the same folder, created with empty sections for your own additions and the three house rules. Setup adds the house rules once; after that, re-runs and plugin updates never touch the file.
 - With `paste-preview` in Rex, a few marked lines in `~/.zshenv` (or your bash profile), backed up first.
 - The graphify CLI via `uv` or `pipx`.
-
 - In `settings.json`, only this repo's marketplace entry: the `stable` branch it follows and your automatic updates answer. Backed up first.
 
 It doesn't touch permissions or other settings. Uninstall steps are at the end of [SETUP.md](SETUP.md).

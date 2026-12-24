@@ -12,7 +12,7 @@ while [ $# -gt 0 ]; do
     holder=$(lsof -nP -t -- "$output" 2>/dev/null | head -1)
     group=$([ -n "$holder" ] && ps -o pgid= -p "$holder" | tr -d ' ')
   fi
-  [ -n "$group" ] && kill -0 -- "-$group" 2>/dev/null || continue
+  [ -n "$group" ] && kill -s 0 -- "-$group" 2>/dev/null || continue
   printf 'alive\\t%s\\t%s\\n' "$output" "$group"
   out=$output
   for pid in $(pgrep -g "$group" 2>/dev/null); do

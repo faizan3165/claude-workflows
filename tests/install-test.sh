@@ -10,6 +10,7 @@ bad() { echo "FAIL $1"; fail=1; }
 mkdir -p "$T/bin" "$T/home/.claude"
 printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && cat "%s/plugins.json"\nexit 0\n' "$T" >"$T/bin/claude"
 chmod +x "$T/bin/claude"
+echo Darwin >"$T/os"; printf '#!/bin/sh\ncat "%s/os"\n' "$T" >"$T/bin/uname"; chmod +x "$T/bin/uname"
 echo '[]' >"$T/plugins.json"
 
 install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
@@ -70,6 +71,17 @@ out=$(install --update --with diagram-design)
 check "--update --with adds one piece" "$out" "install diagram-design@diagram-design"
 check_not "--update --with adds only that piece" "$out" "install superpowers"
 for mod in byebye paste-preview dev-servers; do check "$mod installs from this repo's marketplace" "$(install --with $mod)" "install $mod@claude-workflows"; done
+
+# Only offer what works on this system.
+echo Linux >"$T/os"; out=$(install --with byebye,paste-preview,dev-servers)
+check "Linux: says the image preview is left out" "$out" "paste-preview doesn't work on Linux yet"
+check_not "Linux: leaves the image preview out" "$out" "install paste-preview"
+check "Linux: installs the server pills" "$out" "install dev-servers@claude-workflows"
+check_not "Linux: doesn't suggest the image preview" "$(install)" "paste-preview"
+echo MINGW64_NT-10.0-26100 >"$T/os"; out=$(install --with all)
+for mod in paste-preview dev-servers; do check_not "Windows: leaves $mod out" "$out" "install $mod"; done
+check "Windows: installs goodbye mode" "$out" "install byebye@claude-workflows"
+echo Darwin >"$T/os"
 
 # Profiles can share one plugins folder: a plugin is then installed, but off in the profile that never chose it.
 printf '[\n  {\n    "id": "byebye@claude-workflows",\n    "enabled": false\n  },\n  {\n    "id": "workflows@claude-workflows",\n    "enabled": true\n  }\n]\n' >"$T/plugins.json"

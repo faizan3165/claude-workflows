@@ -4,6 +4,7 @@
 #   Installed unless left out: superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify
 #   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers
 #   --terminal: where they use Claude Code (rex, kitty, ghostty, other), for paste-preview. Default: the terminal this runs in
+#   On Linux and Windows, paste-preview is left out, and on Windows dev-servers too: they don't work there yet
 #   --auto-update: whether Claude Code updates this repo's plugins by itself. Left alone without it
 #   --update touches only what is already installed, plus --with. --without never uninstalls. --no-graphify = --without graphify
 #
@@ -34,6 +35,11 @@ CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max
 EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers"
 TERMINAL=${TERM_PROGRAM:-} WITH="" WITHOUT="" SKIPPED="" AUTO="" UPDATE=0 DRY_RUN=0 AUDIT=0
 export PATH="$HOME/.local/bin:$PATH"
+case $(uname -s) in
+  Darwin) OS=macOS NOT_HERE="" ;;
+  MINGW*|MSYS*|CYGWIN*) OS=Windows NOT_HERE=paste-preview,dev-servers ;;
+  *) OS=Linux NOT_HERE=paste-preview ;;
+esac
 
 while [ $# -gt 0 ]; do
   case $1 in
@@ -49,7 +55,7 @@ while [ $# -gt 0 ]; do
     --update) UPDATE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --audit) AUDIT=1; shift ;;
-    -h|--help) sed -n '2,8p' "$0"; exit 0 ;;
+    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
@@ -82,6 +88,13 @@ pick() { # <name> <command that succeeds if it is already installed>
 }
 
 for tool in claude git; do has "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }; done
+
+link() { # <target> <link>
+  if [ "$OS" != Windows ]; then ln -sfn "$1" "$2"; return; fi
+  # Git Bash's ln copies the folder, and a copy never updates. A junction is a real link and needs no admin rights.
+  [ ! -L "$2" ] || rm "$2"
+  cmd //c mklink //J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
+}
 
 marketplace() { # <name> <source>
   if claude plugin marketplace list --json 2>/dev/null | grep -qF "\"name\": \"$1\""; then
@@ -123,7 +136,7 @@ skill_link() { # <skill-name> <github owner/repo> <path to skill folder in repo>
     return
   fi
   run mkdir -p "$CONFIG_DIR/skills"
-  run ln -sfn "$src/$3" "$dest"
+  run link "$src/$3" "$dest"
 }
 
 # Claude Code refuses to add a branch on top of an entry without one, and removing the entry uninstalls its plugins.
@@ -170,6 +183,10 @@ rex_images() { # kitty and Ghostty need nothing
 
 # Claude Code refuses a mod when it is older than the mod needs; the rest still installs.
 for mod in byebye paste-preview dev-servers; do
+  if listed "$NOT_HERE" "$mod"; then
+    if listed "$WITH" "$mod" && ! listed "$WITHOUT" "$mod"; then echo "! $mod doesn't work on $OS yet, so it was left out. Tell the user."; fi
+    continue
+  fi
   pick "$mod" installed "$mod@claude-workflows" || continue
   if ! plugin "$mod@claude-workflows" "$mod"; then SKIPPED="$SKIPPED,$mod"
   elif [ "$mod" = paste-preview ]; then rex_images; fi
@@ -224,7 +241,7 @@ if pick graphify has_skill graphify; then
   if has graphify; then
     run graphify install --platform claude
     if [ "$CONFIG_DIR" != "$HOME/.claude" ] && [ ! -e "$CONFIG_DIR/skills/graphify" ]; then
-      run ln -sfn "$HOME/.claude/skills/graphify" "$CONFIG_DIR/skills/graphify"
+      run link "$HOME/.claude/skills/graphify" "$CONFIG_DIR/skills/graphify"
     fi
   fi
 fi

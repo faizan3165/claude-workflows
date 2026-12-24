@@ -13,10 +13,13 @@ You are setting up **claude-workflows** for the person you're working with. This
 claude --version && git --version
 command -v uv || command -v pipx || echo "no uv/pipx: install uv first if they pick graphify"
 command -v lsof || echo "no lsof: install it first if they pick dev-servers"
+uname -s   # Darwin = macOS, MINGW or MSYS = Windows, Linux = Linux or WSL
 echo "terminal: ${TERM_PROGRAM:-unknown} ${TERM:-}, shell: ${SHELL:-unknown}"
 ```
 
 Something missing or too old is yours to fix once they've said yes in step 5, not a reason to leave a feature out: `claude update` for Claude Code older than 2.1.353, `brew install uv` for `uv` (without Homebrew, `curl -LsSf https://astral.sh/uv/install.sh | sh`), their package manager for `lsof`.
+
+**On Windows** this needs Git for Windows: the installer and the routing reminder are bash scripts. If you only have PowerShell, or `bash` isn't found, put `winget install --id Git.Git -e` in the plan, and have them restart Claude Code before you go on. `uv` is `winget install --id astral-sh.uv -e` there. In WSL, everything works as on Linux.
 
 ## 2. Get the repo (or update it). Use this exact path.
 
@@ -93,12 +96,12 @@ It needs their own yes: use `off` if they told you to choose. It covers this rep
 
 It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer.
 
-**Terminal add-ons** (pick any, or none): "Want either of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor.
+**Terminal add-ons** (pick any, or none): "Want either of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor. Offer only what works on their system from step 1: both on macOS, only server pills on Linux and WSL, and no question at all on Windows.
 
 | Option | What it means | Installer name |
 |---|---|---|
 | Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS only, in Rex, Ghostty or kitty | `paste-preview` |
-| Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. Tested on macOS | `dev-servers` |
+| Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. macOS and Linux | `dev-servers` |
 
 Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin list` shows either one from another source, only one of the two loads: put removing the old copy in the plan. Uninstall it if it's a plugin; if it's `@skills-dir`, move its folder from `skills/` to `backups/` in the config folder.
 
