@@ -263,7 +263,7 @@ export const register: Register = on => {
     if (ran.deny !== undefined || ran.isError || typeof ran.result !== 'object') return ran
 
     const { backgroundTaskId: id, backgroundOutputPath: output, backgroundEndsWithFinalResponse } = ran.result
-    if (id && output && !backgroundEndsWithFinalResponse) await track($, { id, output, label: labelFor(e.command) })
+    if (id && output && !backgroundEndsWithFinalResponse) await track($, { id, output, label: labelFor(e.command, e.description) })
     return ran
   }).catch(($, e, next) => next(e))
 

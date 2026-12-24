@@ -55,6 +55,15 @@ test('labelFor names a task by its npm script or its command', async () => {
   expect(labelFor('cd /w')).toBe('task')
 })
 
+test('labelFor uses what Claude says the job does, unless it runs an npm script', async () => {
+  const messy = "(ssh box 'case $p in /tmp/*) rm -rf $p;; esac') &\nwait"
+  expect(labelFor(messy, 'Run both suites')).toBe('Run both suites')
+  expect(labelFor(messy, 'Fix the import loop, update docs and rerun')).toBe('Fix the import loop, update…')
+  expect(labelFor(messy, 'x'.repeat(40))).toBe(`${'x'.repeat(27)}…`)
+  expect(labelFor('cd /w && npm run dev', 'Start the dev server')).toBe('dev')
+  expect(labelFor('node worker.js', '  ')).toBe('node worker.js')
+})
+
 describe('services from .claude/dev-servers.json', () => {
   test('keeps only entries with a name and a port', async () => {
     const text = JSON.stringify({ services: [{ name: 'redis', port: 6379 }, { name: 'bad' }, { name: 'pg', port: 5432, log: '/l/pg.log' }] })

@@ -40,13 +40,21 @@ done
 
 const MAX_LABEL = 28
 
-export function labelFor(command: string): string {
+function shorten(text: string): string {
+  if (text.length <= MAX_LABEL) return text
+  const cut = text.slice(0, MAX_LABEL)
+  const end = cut.lastIndexOf(' ')
+  return `${cut.slice(0, end > 0 ? end : MAX_LABEL - 1).replace(/[\s,;:.]+$/, '')}…`
+}
+
+export function labelFor(command: string, description = ''): string {
   const steps = command
     .split(/&&|\|\||;/)
     .map(step => step.trim())
     .filter(step => step && !/^(cd|export|source|\.)\s/.test(step))
   const step = (steps.at(-1) ?? '').split(/\s\d*>|\s\|/)[0] ?? ''
   const script = step.match(/\b(?:npm|pnpm|yarn|bun)\s+(?:run\s+)?([\w:.-]+)/)?.[1]
+  if (!script && description.trim()) return shorten(description.trim())
   const [program, ...rest] = step.split(/\s+/).filter(word => word && !word.includes('='))
   const target = rest.find(word => !word.startsWith('-'))
   const name = script ?? [program?.split('/').pop(), target?.split('/').pop()].filter(Boolean).join(' ')
