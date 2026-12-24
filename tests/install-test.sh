@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Dry-runs setup/install.sh against a stub `claude`, so it needs no network and changes nothing.
 set -uo pipefail
+export MSYS=winsymlinks:nativestrict # Git Bash copies instead of linking without this
 INSTALL="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)/setup/install.sh"
 T=$(mktemp -d); trap 'rm -rf "$T"' EXIT
 fail=0
@@ -13,7 +14,7 @@ chmod +x "$T/bin/claude"
 echo Darwin >"$T/os"; printf '#!/bin/sh\ncat "%s/os"\n' "$T" >"$T/bin/uname"; chmod +x "$T/bin/uname"
 echo '[]' >"$T/plugins.json"
 
-install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
+install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin:/mingw64/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
 check() { case $2 in *"$3"*) ok "$1" ;; *) bad "$1 (missing: $3)" ;; esac; }
 check_not() { case $2 in *"$3"*) bad "$1 (found: $3)" ;; *) ok "$1" ;; esac; }
 
@@ -95,7 +96,7 @@ check "a first setup switches on workflows" "$(install)" "plugin enable workflow
 
 # Real runs from here: --without all needs no network, and the stub `claude` does nothing.
 rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
-real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
+real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin:/mingw64/bin bash "$INSTALL" --without all "$@" 2>&1; }
 real --dry-run >/dev/null; [ ! -e "$local_md" ] && ok "a dry run writes no house rules" || bad "a dry run wrote $local_md"
 out=$(real)
 check "house rules: a new install tells the user they are on" "$out" "House rules are on"
@@ -111,8 +112,8 @@ check "house rules: adding them keeps what was there" "$(cat "$local_md")" "# Mi
 "
 
 # Image preview: Rex needs a setting in place before Claude Code starts, the other terminals don't.
-preview() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update --with paste-preview "$@" 2>&1; }
-forced() { env -i HOME="$T/home" TERM_PROGRAM="$2" "$1" -c ". '$3'; echo \"[\$CLAUDE_CODE_FORCE_TERMINAL_IMAGES]\""; }
+preview() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin:/mingw64/bin bash "$INSTALL" --update --with paste-preview "$@" 2>&1; }
+forced() { env -i PATH="$PATH" HOME="$T/home" TERM_PROGRAM="$2" "$1" -c ". '$3'; echo \"[\$CLAUDE_CODE_FORCE_TERMINAL_IMAGES]\""; }
 zshenv=$T/home/.zshenv
 preview --terminal ghostty,kitty >/dev/null; [ ! -e "$zshenv" ] && ok "preview: kitty and Ghostty change no shell file" || bad "preview: wrote $zshenv without Rex"
 real --terminal rex >/dev/null; [ ! -e "$zshenv" ] && ok "preview: Rex without the preview changes no shell file" || bad "preview: wrote $zshenv without the preview"
@@ -134,7 +135,7 @@ out=$(install --terminal iterm); code=$?
 # Claude Code refuses a mod when it is too old for it.
 for mod in byebye paste-preview dev-servers; do
   printf '#!/bin/sh\n[ "$2 $3" = "install %s@claude-workflows" ] && exit 1\nexit 0\n' "$mod" >"$T/bin/claude"
-  out=$(HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update --with "$mod" 2>&1); code=$?
+  out=$(HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin:/mingw64/bin bash "$INSTALL" --update --with "$mod" 2>&1); code=$?
   [ $code = 0 ] && ok "a refused $mod doesn't stop the install" || bad "a refused $mod exited $code"
   check "a refused $mod is reported" ",$(printf '%s' "$out" | sed -n 's/^! Not installed: \(.*\)\. Tell.*/\1/p')," ",$mod,"
 done
@@ -142,7 +143,7 @@ done
 # Automatic updates: one switch in settings.json, and a no is remembered.
 settings=$T/home/.claude/settings.json
 printf '#!/bin/sh\nexit 0\n' >"$T/bin/claude"
-auto() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update "$@" 2>&1; }
+auto() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin:/mingw64/bin bash "$INSTALL" --update "$@" 2>&1; }
 declared() { printf '{\n  "env": {"KEEP": "a{b"},\n  "extraKnownMarketplaces": {\n    "other": {\n      "source": {"source": "github", "repo": "a/b"}\n    },\n    "claude-workflows": {\n      "source": {\n        "source": "github",\n        "repo": "x/y"\n      }\n    }\n  },\n  "enabledPlugins": {"workflows@claude-workflows": true}\n}\n' >"$settings"; }
 rm -f "$settings"
 check "auto-update: no settings file doesn't stop the install" "$(auto --auto-update on)" "== Done."
@@ -163,7 +164,7 @@ auto --auto-update maybe >/dev/null; code=$?
 [ $code = 2 ] && ok "auto-update: anything but on or off exits 2" || bad "auto-update: a bad value exited $code"
 
 # The stable branch: people who installed from main are moved over, forks and other sources are left alone.
-moved() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache CLAUDE_WORKFLOWS_SOURCE=$1 PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update "${@:2}" 2>&1; }
+moved() { HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache CLAUDE_WORKFLOWS_SOURCE=$1 PATH=$T/bin:/usr/bin:/bin:/mingw64/bin bash "$INSTALL" --update "${@:2}" 2>&1; }
 OURS=faizan3165/claude-workflows
 printf '#!/bin/sh\necho "$*" >>"%s/calls"\nexit 0\n' "$T" >"$T/bin/claude"
 declared; sed "s#x/y#$OURS#" "$settings" >"$T/before.json"; cp "$T/before.json" "$settings"

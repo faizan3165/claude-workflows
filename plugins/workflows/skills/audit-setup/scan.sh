@@ -272,7 +272,7 @@ DRIFT_INPUT="$profile_rules$profile_skills"
 # --- settings JSON: plugins, hooks, MCP servers, routing ---
 HAS_JQ=0
 command -v jq >/dev/null 2>&1 && HAS_JQ=1
-jqr() { [ -f "$1" ] && jq -r "$2" "$1" 2>/dev/null; }
+jqr() { [ -f "$1" ] && jq -r "$2" "$1" 2>/dev/null | tr -d '\r'; } # jq on Windows ends lines with CRLF
 CLONE_READY=0
 [ -n "$CLONE" ] && [ -f "$CLONE/plugins/workflows/skills/router/SKILL.md" ] && CLONE_READY=1
 

@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Runs scan.sh against the fake setup in tests/fixtures and checks its output.
 set -u
+export MSYS=winsymlinks:nativestrict # Git Bash copies instead of linking without this
 cd "$(dirname "$0")/.."
 ROOT=$PWD
 SCAN=$ROOT/plugins/workflows/skills/audit-setup/scan.sh
@@ -24,7 +25,7 @@ if diff -u tests/expected/scan.txt <(printf '%s\n' "$out1"); then ok "output mat
 no_secrets "scan" "$out1"
 
 NOJQ=$(mktemp -d)
-for t in bash dirname sed sort paste grep wc tr find readlink cksum awk git cat head cut; do ln -s "$(command -v "$t")" "$NOJQ/$t"; done
+for t in bash dirname sed sort paste grep wc tr find readlink cksum awk git cat head cut; do printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v "$t")" >"$NOJQ/$t"; chmod +x "$NOJQ/$t"; done
 out=$(PATH=$NOJQ scan --repo "$REPO_FIX" --clone "$ROOT"); code=$?
 rm -rf "$NOJQ"
 [ "$code" = 0 ] && ok "without jq: exits 0" || bad "without jq: exit $code"
