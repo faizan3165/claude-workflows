@@ -84,18 +84,21 @@ marketplace() { # <name> <source>
 
 PLUGINS=$(claude plugin list --json 2>/dev/null || true)
 installed() { case $PLUGINS in *"\"id\": \"$1\""*) return 0 ;; *) return 1 ;; esac; }
+# Profiles can share one plugins folder, so a plugin can be installed and still off in this one.
+switched_off() { printf '%s\n' "$PLUGINS" | awk -v id="\"id\": \"$1\"" '/"id": /{mine=index($0,id)} mine && /"enabled": false/{off=1} END{exit !off}'; }
 
-plugin() { # <plugin@marketplace>
+plugin() { # <plugin@marketplace> [name in --with]
   if installed "$1"; then
     echo "= plugin $1"
     run claude plugin update "$1" --scope user >/dev/null
+    if { [ "$UPDATE" = 0 ] || listed "$WITH" "${2:-workflows}"; } && switched_off "$1"; then run claude plugin enable "$1" --scope user; fi
   else
     run claude plugin install "$1" --scope user
   fi
 }
 
 pick_plugin() { # <name> <github owner/repo> <plugin@marketplace>
-  if pick "$1" installed "$3"; then marketplace "${3#*@}" "$2"; plugin "$3"; fi
+  if pick "$1" installed "$3"; then marketplace "${3#*@}" "$2"; plugin "$3" "$1"; fi
 }
 
 has_skill() { [ -e "$CONFIG_DIR/skills/$1" ] || [ -L "$CONFIG_DIR/skills/$1" ]; }
@@ -142,7 +145,7 @@ rex_images() { # kitty and Ghostty need nothing
 # Claude Code refuses a mod when it is older than the mod needs; the rest still installs.
 for mod in byebye paste-preview dev-servers; do
   pick "$mod" installed "$mod@claude-workflows" || continue
-  if ! plugin "$mod@claude-workflows"; then SKIPPED="$SKIPPED,$mod"
+  if ! plugin "$mod@claude-workflows" "$mod"; then SKIPPED="$SKIPPED,$mod"
   elif [ "$mod" = paste-preview ]; then rex_images; fi
 done
 # The adhd plugin stays off until this file exists.

@@ -71,6 +71,16 @@ check "--update --with adds one piece" "$out" "install diagram-design@diagram-de
 check_not "--update --with adds only that piece" "$out" "install superpowers"
 for mod in byebye paste-preview dev-servers; do check "$mod installs from this repo's marketplace" "$(install --with $mod)" "install $mod@claude-workflows"; done
 
+# Profiles can share one plugins folder: a plugin is then installed, but off in the profile that never chose it.
+printf '[\n  {\n    "id": "byebye@claude-workflows",\n    "enabled": false\n  },\n  {\n    "id": "workflows@claude-workflows",\n    "enabled": true\n  }\n]\n' >"$T/plugins.json"
+check "--with switches on a plugin another profile installed" "$(install --update --with byebye)" "plugin enable byebye@claude-workflows"
+check_not "a plugin that is on is not switched on again" "$(install --update --with byebye)" "enable workflows"
+check_not "--update leaves a plugin off if they switched it off" "$(install --update)" "plugin enable"
+check_not "--without leaves it off" "$(install --without byebye)" "plugin enable"
+sed 's/true/false/' "$T/plugins.json" >"$T/off.json"; mv "$T/off.json" "$T/plugins.json"
+check_not "--update leaves workflows off if they switched it off" "$(install --update)" "plugin enable"
+check "a first setup switches on workflows" "$(install)" "plugin enable workflows@claude-workflows"
+
 # Real runs from here: --without all needs no network, and the stub `claude` does nothing.
 rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
 real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
@@ -118,6 +128,8 @@ for mod in byebye paste-preview dev-servers; do
 done
 
 # With a fixed version, `claude plugin update` keeps the old files until someone raises it. Without one, every commit is an update.
-grep -q '"version"' "$(dirname "$INSTALL")/../plugins/workflows/.claude-plugin/plugin.json" && bad "workflows: a fixed version blocks updates" || ok "workflows: no fixed version, so updates arrive"
+for p in workflows byebye paste-preview dev-servers; do
+  grep -q '"version"' "$(dirname "$INSTALL")/../plugins/$p/.claude-plugin/plugin.json" && bad "$p: a fixed version blocks updates" || ok "$p: no fixed version, so updates arrive"
+done
 
 exit $fail
