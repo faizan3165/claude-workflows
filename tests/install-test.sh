@@ -117,4 +117,7 @@ for mod in byebye paste-preview dev-servers; do
   check "a refused $mod is reported" ",$(printf '%s' "$out" | sed -n 's/^! Not installed: \(.*\)\. Tell.*/\1/p')," ",$mod,"
 done
 
+# With a fixed version, `claude plugin update` keeps the old files until someone raises it. Without one, every commit is an update.
+grep -q '"version"' "$(dirname "$INSTALL")/../plugins/workflows/.claude-plugin/plugin.json" && bad "workflows: a fixed version blocks updates" || ok "workflows: no fixed version, so updates arrive"
+
 exit $fail
