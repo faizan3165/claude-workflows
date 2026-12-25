@@ -306,6 +306,31 @@ settings_of --with statusline --without $NO_PLUGINS
 grep -q 'mine.sh' "$T/home/.claude/settings.json" && ok "--with statusline keeps their own status line" || bad "--with statusline overwrote their status line"
 rm -f "$T/home/.claude"/settings.json.bak.*
 
+# A clone that moved is still ours: the installer points it here, and --remove takes it out.
+printf '{"statusLine":{"type":"command","command":"bash /somewhere/else/setup/statusline.sh"}}\n' >"$T/home/.claude/settings.json"
+out=$(install --with statusline --without $NO_PLUGINS)
+check "a status line from another copy of the repo is adopted" "$out" "points at another copy of this repo"
+settings_of --with statusline --without $NO_PLUGINS
+grep -q "$(dirname "$INSTALL")/statusline.sh" "$T/home/.claude/settings.json" && ok "it is pointed at this clone" || bad "it was left pointing elsewhere"
+printf '{"statusLine":{"type":"command","command":"bash /somewhere/else/setup/statusline.sh"}}\n' >"$T/home/.claude/settings.json"
+settings_of --remove statusline
+grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "--remove left a status line from a moved clone" || ok "--remove takes out a status line from a moved clone"
+rm -f "$T/home/.claude"/settings.json.bak.*
+
+# One add-on that cannot be installed must not stop the rest of the run.
+cat >"$T/bin/uv" <<'UV'
+#!/bin/sh
+case "$1 $2" in "tool list") echo "graphifyy v1.0" ;; "tool upgrade") echo "error: failed to build tree-sitter" >&2; exit 1 ;; esac
+exit 0
+UV
+chmod +x "$T/bin/uv"
+rm -f "$T/home/.claude/CLAUDE.md" "$T/home/.claude/workflows.local.md"
+out=$(real --with graphify 2>&1)
+check "a failed add-on says so" "$out" "graphify could not be installed"
+check "and the run carries on" "$out" "block written to"
+grep -q '^## House rules' "$T/home/.claude/workflows.local.md" && ok "the house rules still land after a failed add-on" || bad "a failed add-on skipped the house rules"
+rm -f "$T/bin/uv"
+
 # Without jq there is no status line, and the run says so instead of writing a broken one.
 mkdir -p "$T/nojq"; for tool in sh bash sed grep awk date mktemp cp mv rm mkdir rmdir basename dirname cat ls find touch cmp printf stat tr sort uniq head tail wc chmod ln git perl; do
   src=$(PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin command -v $tool) && ln -sf "$src" "$T/nojq/$tool"

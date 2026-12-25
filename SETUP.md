@@ -97,7 +97,7 @@ It needs their own yes: use `off` if they told you to choose. It covers this rep
 
 It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer.
 
-**Terminal add-ons** (pick any, or none): "Want any of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor. Offer only what works on their system from step 1: all three on macOS and Linux, the server pills and the status line on WSL, and the status line alone on Windows.
+**Terminal add-ons** (pick any, or none): "Want any of these in your terminal?" If they use Claude Code only in the desktop app or an editor, offer the status line alone: the other two need a terminal. Offer only what works on their system from step 1: all three on macOS and Linux, the server pills and the status line on WSL, and the status line alone on Windows.
 
 | Option | What it means | Installer name |
 |---|---|---|

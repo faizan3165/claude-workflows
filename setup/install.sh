@@ -126,11 +126,15 @@ what_is() { # <name>: one line for the person reading the output
 
 run() { echo "+ $*"; [ "$DRY_RUN" = 1 ] || "$@"; }
 has() { command -v "$1" >/dev/null 2>&1; }
-listed() { case ",$1," in *",$2,"*|*",all,"*) return 0 ;; *) return 1 ;; esac; } # <list> <name>
+listed() { case ",$1," in *",$2,"*|*",all,"*) return 0 ;; *) return 1 ;; esac; } # <list> <name>, all included
+named() { case ",$1," in *",$2,"*) return 0 ;; *) return 1 ;; esac; }  # the name itself, not all
 
 pick() { # <name> <command that succeeds if it is already installed>
   local name=$1; shift
-  if listed "$WITHOUT" "$name"; then :
+  # A name spelled out beats a blanket all, either way round, so --with x --without all installs x.
+  if named "$WITHOUT" "$name"; then :
+  elif named "$WITH" "$name"; then return 0
+  elif listed "$WITHOUT" "$name"; then :
   elif listed "$WITH" "$name"; then return 0
   elif [ "$UPDATE" = 1 ]; then "$@" && return 0
   else case " $CORE " in *" $name "*) return 0 ;; esac; fi
@@ -235,10 +239,14 @@ statusline_now() { # the status-line command this profile runs, if any
   if has jq; then jq -r '.statusLine.command // empty' "$settings" 2>/dev/null; else grep -o '"command"[^,}]*' "$settings" 2>/dev/null | head -1; fi
 }
 
+from_a_clone() { # true for this setup's status line in any clone, so a clone that moved is still ours
+  case ${1:-} in *setup/statusline.sh*) return 0 ;; *) return 1 ;; esac
+}
+
 drop_statusline() { # only ours comes out; a status line of their own is left alone
   local now; now=$(statusline_now) || true
   if [ -z "${now:-}" ]; then echo "= no status line to take out"; return 0; fi
-  case $now in *"$STATUSLINE"*) ;; *) echo "! the status line in $(settings_file) is not the one from this setup; left untouched"; return 0 ;; esac
+  from_a_clone "$now" || { echo "! the status line in $(settings_file) is not the one from this setup; left untouched"; return 0; }
   if ! has jq; then echo "! taking the status line out needs jq; take statusLine out of $(settings_file) by hand" >&2; return 1; fi
   if [ "$DRY_RUN" = 1 ]; then echo "+ take the status line out of $(settings_file)"; return 0; fi
   edit_settings 'del(.statusLine)' "status line taken out"
@@ -309,8 +317,16 @@ plugin() { # <plugin@marketplace> [name in --with]
   fi
 }
 
+left_out() { # <name> <why>: says it plainly and keeps going
+  echo "! $1 could not be installed: $2. The rest of the setup carries on."
+  SKIPPED="$SKIPPED,$1"
+}
+
 pick_plugin() { # <name> <github owner/repo> <plugin@marketplace>
-  if pick "$1" installed "$3"; then marketplace "${3#*@}" "$2"; plugin "$3" "$1"; fi
+  if pick "$1" installed "$3"; then
+    marketplace "${3#*@}" "$2" || { left_out "$1" "its marketplace could not be added"; return 0; }
+    plugin "$3" "$1" || left_out "$1" "Claude Code refused it (the error above says why)"
+  fi
 }
 
 has_skill() { [ -e "$CONFIG_DIR/skills/$1" ] || [ -L "$CONFIG_DIR/skills/$1" ]; }
@@ -386,7 +402,7 @@ sl_command() { # the command Claude Code runs, with the path quoted so no part o
   printf "bash '%s'" "$(printf '%s' "$STATUSLINE" | sed "s/'/'\\\\''/g")"
 }
 
-has_statusline() { # true when this profile's status line is the one from this setup
+has_statusline() { # true when this profile already runs this setup's status line, from this clone
   local now; now=$(statusline_now) || return 1
   case ${now:-} in *"$STATUSLINE"*) return 0 ;; *) return 1 ;; esac
 }
@@ -397,7 +413,12 @@ set_statusline() {
   if ! has jq; then echo "! statusline needs jq (brew install jq, apt install jq, or winget install jqlang.jq); left out"; SKIPPED="$SKIPPED,statusline"; return 0; fi
   if has_statusline; then echo "= status line already on, and it follows this clone"; return 0; fi
   now=$(statusline_now) || true
-  if [ -n "${now:-}" ]; then echo "! this profile already shows a status line of its own: $now"; echo "  it is kept. To use this one instead, take that line out of $settings (a copy is made first) and run this again with --with statusline"; SKIPPED="$SKIPPED,statusline"; return 0; fi
+  if [ -n "${now:-}" ] && ! from_a_clone "$now"; then
+    echo "! this profile already shows a status line of its own: $now"
+    echo "  it is kept. To use this one instead, take that line out of $settings (a copy is made first) and run this again with --with statusline"
+    SKIPPED="$SKIPPED,statusline"; return 0
+  fi
+  [ -z "${now:-}" ] || echo "= the status line points at another copy of this repo; pointing it at this one"
   if [ "$DRY_RUN" = 1 ]; then echo "+ show the claude-workflows status line (writes statusLine in $settings)"; return 0; fi
   mkdir -p "$CONFIG_DIR"; [ -e "$settings" ] || { echo '{}' >"$settings"; chmod 600 "$settings" 2>/dev/null; }
   if ! edit_settings "$(printf '.statusLine = {type: "command", command: %s, refreshInterval: 1}' "$(printf '%s' "$(sl_command)" | jq -R .)")" "status line on"; then
@@ -449,16 +470,19 @@ skill_link security-audit cloudflare/security-audit-skill skills/security-audit
 
 if pick graphify has_skill graphify; then
   echo "== graphify"
-  if has uv && uv tool list 2>/dev/null | grep -q '^graphifyy '; then run uv tool upgrade graphifyy
-  elif has pipx && pipx list --short 2>/dev/null | grep -q '^graphifyy '; then run pipx upgrade graphifyy
+  ok=1
+  if has uv && uv tool list 2>/dev/null | grep -q '^graphifyy '; then run uv tool upgrade graphifyy || ok=""
+  elif has pipx && pipx list --short 2>/dev/null | grep -q '^graphifyy '; then run pipx upgrade graphifyy || ok=""
   elif has graphify; then echo "= graphify found (not managed by uv or pipx); left as is"
-  elif has uv; then run uv tool install graphifyy
-  elif has pipx; then run pipx install graphifyy
-  else echo "! graphify skipped: install uv (https://docs.astral.sh/uv/) or pipx, then re-run"; fi
-  if has graphify; then
-    run graphify install --platform claude
+  elif has uv; then run uv tool install graphifyy || ok=""
+  elif has pipx; then run pipx install graphifyy || ok=""
+  else echo "! graphify skipped: install uv (https://docs.astral.sh/uv/) or pipx, then re-run"; ok=""; fi
+  # A build that fails (no C++ tools, a Python version with no ready-made parts) must not stop the run.
+  [ -n "$ok" ] || left_out graphify "the error above says why. Another Python version often fixes it: uv tool install --python 3.14 graphifyy"
+  if [ -n "$ok" ] && has graphify; then
+    run graphify install --platform claude || left_out graphify "its own install step failed"
     if [ "$CONFIG_DIR" != "$HOME/.claude" ] && [ ! -e "$CONFIG_DIR/skills/graphify" ]; then
-      run link "$HOME/.claude/skills/graphify" "$CONFIG_DIR/skills/graphify"
+      run link "$HOME/.claude/skills/graphify" "$CONFIG_DIR/skills/graphify" || true
     fi
   fi
 fi
