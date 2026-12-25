@@ -3,7 +3,7 @@
 # Usage: setup/install.sh [--with <names>|all] [--without <names>] [--terminal <names>] [--auto-update on|off] [--update] [--dry-run] [--audit]
 #        setup/install.sh --remove <names>|all [--dry-run]
 #   Installed unless left out: superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify
-#   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers
+#   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers statusline
 #   --terminal: which terminal Claude Code runs in (rex, kitty, ghostty, iterm, other), for paste-preview. Default: this one
 #   On Windows, paste-preview and dev-servers are left out: they don't work there yet
 #   --auto-update: whether Claude Code updates this repo's plugins by itself. Left alone without it
@@ -34,8 +34,9 @@ SOURCE=${CLAUDE_WORKFLOWS_SOURCE:-${ORIGIN:-faizan3165/claude-workflows}}
 BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
 RULES="$(dirname "$BLOCK")/house-rules.md"
 REX_IMAGES="$(dirname "$BLOCK")/rex-images.sh"
+STATUSLINE="$(dirname "$BLOCK")/statusline.sh"
 CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify"
-EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers"
+EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers statusline"
 REMOVE=""
 PLUGIN_OF="superpowers=superpowers@claude-plugins-official mattpocock=mattpocock-skills@mattpocock taste-skill=taste-skill@taste-skill
 diagram-design=diagram-design@diagram-design ponytail=ponytail@ponytail adhd=i-have-adhd@i-have-adhd hallmark=hallmark@hallmark
@@ -117,6 +118,7 @@ what_is() { # <name>: one line for the person reading the output
     byebye) echo "say bye and the session wraps up and closes" ;;
     paste-preview) echo "shows a pasted image in the terminal" ;;
     dev-servers) echo "pills above the prompt for running servers" ;;
+    statusline) echo "context, usage, folder, branch and model, on one line or two" ;;
     workflows) echo "this repo's own plugin: routing and the pre-PR gate" ;;
     *) echo "" ;;
   esac
@@ -206,6 +208,19 @@ rex_file() { # prints the startup file that holds the Rex lines, wherever a past
   return 1
 }
 
+drop_statusline() { # only ours comes out; a status line of their own is left alone
+  local settings=$CONFIG_DIR/settings.json tmp
+  if [ ! -e "$settings" ] || ! grep -qs '"statusLine"' "$settings"; then echo "= no status line to take out"; return 0; fi
+  if ! grep -qs 'statusline\.sh' "$settings"; then echo "! the status line in $settings is not the one from this setup; left untouched"; return 0; fi
+  if ! has jq; then echo "! taking the status line out needs jq; take statusLine out of $settings by hand" >&2; return 1; fi
+  if [ "$DRY_RUN" = 1 ]; then echo "+ take the status line out of $settings"; return 0; fi
+  tmp=$settings.new.$$
+  jq 'del(.statusLine)' "$settings" >"$tmp" 2>/dev/null && [ -s "$tmp" ] || { rm -f "$tmp"; echo "! could not read $settings; left untouched" >&2; return 1; }
+  cp "$settings" "$settings.bak.$(date +%Y%m%d%H%M%S)" || { rm -f "$tmp"; echo "! could not back up $settings; left untouched" >&2; return 1; }
+  mv "$tmp" "$settings" || { rm -f "$tmp"; echo "! could not write $settings" >&2; return 1; }
+  echo "+ status line taken out of $settings (the copy before it is beside it)"
+}
+
 if [ -n "${removing:-}" ]; then
   echo "== Removing"
   if [ -n "${PLUGINS_FAILED:-}" ]; then
@@ -214,6 +229,7 @@ if [ -n "${removing:-}" ]; then
   fi
   for name in $REMOVABLE; do
     listed "$REMOVE" "$name" || continue
+    if [ "$name" = statusline ]; then drop_statusline || failed=1; continue; fi
     id=""
     for pair in $PLUGIN_OF; do case $pair in "$name="*) id=${pair#*=} ;; esac; done
     if [ -n "$id" ]; then
@@ -338,6 +354,28 @@ for mod in byebye paste-preview dev-servers; do
     [ -z "${TMUX:-}" ] || echo "! In tmux the preview needs tmux 3.3 or newer and two lines in ~/.tmux.conf: set -g allow-passthrough on, set -g focus-events on. In iTerm2 it stays off inside tmux."
   fi
 done
+has_statusline() { # true when this profile's status line is the one from this setup
+  [ -e "$CONFIG_DIR/settings.json" ] || return 1
+  grep -qs 'statusline\.sh' "$CONFIG_DIR/settings.json"
+}
+
+set_statusline() {
+  local settings=$CONFIG_DIR/settings.json tmp
+  if ! has jq; then echo "! statusline needs jq (brew install jq, apt install jq, or winget install jqlang.jq); left out"; SKIPPED="$SKIPPED,statusline"; return 0; fi
+  if has_statusline; then echo "= status line already on, and it follows this clone"; return 0; fi
+  if [ "$DRY_RUN" = 1 ]; then echo "+ show the claude-workflows status line (writes statusLine in $settings)"; return 0; fi
+  mkdir -p "$CONFIG_DIR"; [ -e "$settings" ] || echo '{}' >"$settings"
+  tmp=$settings.new.$$
+  if ! jq --arg cmd "bash \"$STATUSLINE\"" '.statusLine = {type: "command", command: $cmd, refreshInterval: 1}' "$settings" >"$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
+    rm -f "$tmp"; echo "! Could not write statusLine into $settings; left as it was"; SKIPPED="$SKIPPED,statusline"; return 0
+  fi
+  cp "$settings" "$settings.bak.$(date +%Y%m%d%H%M%S)"
+  mv "$tmp" "$settings"
+  echo "+ status line on. It reads $STATUSLINE, so updates arrive with the repo. For plain words instead of icons, set CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0"
+}
+
+if pick statusline has_statusline; then echo "== Status line"; set_statusline; fi
+
 # The adhd plugin stays off until this file exists.
 if listed "$WITH" adhd && ! listed "$WITHOUT" adhd; then run touch "$CONFIG_DIR/.i-have-adhd-always"; fi
 

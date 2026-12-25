@@ -102,8 +102,9 @@ It closes their sessions, so it needs their own yes: leave it out if they told y
 |---|---|---|
 | Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS in Rex, Ghostty, kitty or iTerm2; Linux in Ghostty or kitty | `paste-preview` |
 | Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. macOS and Linux | `dev-servers` |
+| Status line | Context used, how much of the 5-hour and weekly limits is gone with a bar and a countdown, the folder, the branch, the model and the profile. One line when the window is wide, two when it isn't, so it never wraps into a mess. Any terminal, any system, needs `jq` | `statusline` |
 
-Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin list` shows either one from another source, only one of the two loads: put removing the old copy in the plan. Uninstall it if it's a plugin; if it's `@skills-dir`, move its folder from `skills/` to `backups/` in the config folder.
+The first two need Claude Code 2.1.353 or newer, like goodbye mode; the status line works on any version and in the desktop app, so offer it even when the other two don't apply. It writes `statusLine` in their `settings.json`, backed up first, and it replaces a status line they already have: if `settings.json` already has one, say so and ask before putting it in. The narrow two-line form uses Nerd Font icons, so tell them to set `CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0` if their terminal draws boxes. If `claude plugin list` shows either one from another source, only one of the two loads: put removing the old copy in the plan. Uninstall it if it's a plugin; if it's `@skills-dir`, move its folder from `skills/` to `backups/` in the config folder.
 
 **If they picked image preview,** ask one more question, with the terminal from step 1 first: "Which terminal do you use Claude Code in?" (pick any). Pass the answers to the installer as `--terminal <names>`.
 
