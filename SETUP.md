@@ -188,7 +188,7 @@ Tell them to restart Claude Code (with `paste-preview` in Rex: open a new Rex ta
 - Paste a screenshot → a large preview; Esc closes it (only with `paste-preview`)
 - "start the dev server" → a pill above the prompt; ↓ selects it, Enter opens its log (only with `dev-servers`)
 
-Finish with what you left out and that they can add it any time by asking you.
+Finish with what you left out, that they can add it any time by asking you, and that anything here can be taken back out again (`--remove`).
 
 ## Updating or changing things later
 
@@ -196,7 +196,7 @@ Run step 2, then the installer with `--update`. It updates what they have and ne
 
 - **Add something:** `--update --with <names>`.
 - **Automatic updates on or off:** `--update --auto-update on` or `off`, or `/plugin`, Marketplaces, `claude-workflows`.
-- **Remove something:** `claude plugin uninstall <plugin> --scope user`, or delete its link in the `skills/` folder. `--without` only skips; it doesn't uninstall.
+- **Remove something:** run the installer with `--remove <names>`, using the same names as `--with` (plus `workflows` for this repo's own plugin). It uninstalls the plugin or takes out the skill link, and with it the adhd switch, the Rex lines in their shell startup file and the `CLAUDE.md` block. Their own `workflows.local.md` and anything outside the block stay. Preview it with `--dry-run` first and show them. `--without` only skips; it never uninstalls.
 
 ## Uninstalling
 

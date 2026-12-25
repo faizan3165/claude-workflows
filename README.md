@@ -18,7 +18,10 @@ Claude looks at what you already have, asks what you want (always-on modes, desi
 git clone --depth 1 --branch stable https://github.com/faizan3165/claude-workflows ~/.cache/claude-workflows/repo
 bash ~/.cache/claude-workflows/repo/setup/install.sh --help     # what you can pick
 bash ~/.cache/claude-workflows/repo/setup/install.sh            # add --with <names> for extras, --without <names> to leave parts out
+bash ~/.cache/claude-workflows/repo/setup/install.sh --remove <names>   # take any of it back out
 ```
+
+Nothing is installed without you choosing it: `--help` lists every name, `--dry-run` prints every change and makes none of them, and the run ends with what it left out, what each of those does, and the commands to add or remove any part later.
 
 Add `--audit` to open Claude Code on the setup audit straight after installing, or run `/workflows:audit-setup` any time.
 
@@ -131,7 +134,7 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 - The graphify CLI via `uv` or `pipx`.
 - In `settings.json`, only this repo's marketplace entry: the `stable` branch it follows and your automatic updates answer. Backed up first.
 
-It doesn't touch permissions or other settings. Uninstall steps are at the end of [SETUP.md](SETUP.md).
+It doesn't touch permissions or other settings. Every part of that list comes back out with `setup/install.sh --remove <names>`: it uninstalls the plugins and skill links you name, and with them the adhd switch, the Rex lines and the `CLAUDE.md` block, keeping a backup of each file it edits. Your `workflows.local.md` and anything outside the block stay. Full uninstall steps are at the end of [SETUP.md](SETUP.md).
 
 ## License
 
