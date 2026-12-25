@@ -41,9 +41,23 @@ as_epoch() { # seconds since the epoch, from a number or an ISO-8601 time; nothi
   return 1
 }
 
-cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // ""')
+# One jq call for everything: each program start costs about 0.1s on Windows, and a slow run gets cancelled.
+# The last, empty field takes the carriage return jq may add there.
+IFS=$'\037' read -r cwd used model transcript_file session_id five_used five_reset week_used _ <<< "$(printf '%s' "$input" | jq -r '[
+  .workspace.current_dir // .cwd, .context_window.used_percentage, .model.display_name // .model.id, .transcript_path, .session_id,
+  .rate_limits.five_hour.used_percentage, .rate_limits.five_hour.resets_at, .rate_limits.seven_day.used_percentage, ""
+] | map(. // "" | tostring) | join("\u001f")')"
 home="$HOME"
-display_dir="${cwd/#$home/~}"
+if command -v cygpath >/dev/null 2>&1; then # Windows sends C:\Users\me, and printf %b would read \f, \n and \t in it as escapes
+  cwd=${cwd//\\//} transcript_file=${transcript_file//\\//}
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR//\\//}
+  home=$(cygpath -m "$HOME")
+fi
+case $cwd in # only a whole folder name, so /Users/me never shortens /Users/meg
+  "$home") display_dir="~" ;;
+  "$home"/*) display_dir="~${cwd#"$home"}" ;;
+  *) display_dir=$cwd ;;
+esac
 
 branch=""
 if git_branch=$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null); then
@@ -51,10 +65,6 @@ if git_branch=$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null); then
 else
   branch=$(git -C "$cwd" rev-parse --short HEAD 2>/dev/null)
 fi
-
-used=$(echo "$input" | jq -r '.context_window.used_percentage // empty')
-
-model=$(echo "$input" | jq -r '.model.display_name // .model.id // empty')
 
 pretty_model() {
   echo "$1" | sed -E 's/^claude-//; s/-([0-9]+)-([0-9]+)$/ \1.\2/; s/-([0-9]+)$/ \1/' \
@@ -68,7 +78,6 @@ short_tokens() {
 advisor_model=""
 advisor_calls=0
 advisor_tokens=0
-transcript_file=$(echo "$input" | jq -r '.transcript_path // empty')
 
 # Prints "<calls> <tokens> <last advisor message id>" for transcript bytes from $1 on, skipping message id $2.
 count_advisor() {
@@ -81,7 +90,6 @@ count_advisor() {
 }
 
 if [ -n "$transcript_file" ] && [ -f "$transcript_file" ]; then
-  session_id=$(echo "$input" | jq -r '.session_id // empty')
   [ -z "$session_id" ] && session_id=$(basename "$transcript_file" .jsonl)
   cache_file="${TMPDIR:-/tmp}/cc-statusline-advisor-${session_id}"
   size=$(stat -f %z "$transcript_file" 2>/dev/null || stat -c %s "$transcript_file" 2>/dev/null)
@@ -139,9 +147,6 @@ level_color() {
 
 # Claude.ai subscription usage — 5-hour window only (from this session's API responses,
 # so it is always the active profile's usage). Shows PERCENT USED + a mini bar + reset countdown.
-five_used=$(echo "$input" | jq -r '.rate_limits.five_hour.used_percentage // empty')
-five_reset=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
-week_used=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
 usage_str=""
 usage_color=""
 is_num "$five_used" || five_used=""
@@ -194,11 +199,8 @@ fi
 account=""
 if [ -n "$CLAUDE_CONFIG_DIR" ]; then
   account=$(basename "$CLAUDE_CONFIG_DIR" | sed 's/^\.//')
-else
-  transcript=$(echo "$input" | jq -r '.transcript_path // empty')
-  if [ -n "$transcript" ]; then
-    account=$(echo "$transcript" | grep -oE '\.(claude[^/]*)' | head -1 | sed 's/^\.//')
-  fi
+elif [ -n "$transcript_file" ]; then
+  account=$(echo "$transcript_file" | grep -oE '\.(claude[^/]*)' | head -1 | sed 's/^\.//')
 fi
 account=$(echo "$account" | sed 's/^claude-//')
 [ "$account" = claude ] && account=""
