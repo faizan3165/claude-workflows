@@ -97,7 +97,7 @@ rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
 real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
 real --dry-run >/dev/null; [ ! -e "$local_md" ] && ok "a dry run writes no house rules" || bad "a dry run wrote $local_md"
 out=$(real)
-check "house rules: a new install tells the user they are on" "$out" "House rules are on"
+check "house rules: a new install tells the user they are on" "$out" "house rules are on"
 for rule in "Never credit" "Don't agree by default" "Keep replies short"; do check "house rules: on by default: $rule" "$(cat "$local_md")" "- $rule"; done
 grep -v 'Keep replies short' "$local_md" >"$T/edited" && cat "$T/edited" >"$local_md"
 real --update >/dev/null; cmp -s "$T/edited" "$local_md" && ok "house rules: an update leaves a removed rule out" || bad "house rules: an update changed the file"
@@ -135,7 +135,7 @@ for mod in byebye paste-preview dev-servers; do
   printf '#!/bin/sh\n[ "$2 $3" = "install %s@claude-workflows" ] && exit 1\nexit 0\n' "$mod" >"$T/bin/claude"
   out=$(HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update --with "$mod" 2>&1); code=$?
   [ $code = 0 ] && ok "a refused $mod doesn't stop the install" || bad "a refused $mod exited $code"
-  check "a refused $mod is reported" ",$(printf '%s' "$out" | sed -n 's/^! Not installed: \(.*\)\. Tell.*/\1/p')," ",$mod,"
+  check "a refused $mod is reported" ",$(printf '%s' "$out" | sed -n 's/^Not installed: \(.*\)\. Each.*/\1/p')," ",$mod,"
 done
 
 # Automatic updates: one switch in settings.json, and a no is remembered.
@@ -183,6 +183,61 @@ declared; sed "s#x/y#$OURS#" "$settings" >"$T/before.json"; cp "$T/before.json" 
 check "stable: a failed switch is reported" "$out" "! Could not switch to the stable branch"
 check "stable: a failed switch doesn't stop the update" "$out" "== Done."
 cmp -s "$settings" "$T/before.json" && ok "stable: a failed switch puts settings back" || bad "stable: settings not put back"
+
+# --remove takes back out what the installer put in, and nothing else.
+rm -rf "$T/home/.claude" "$T/cache"; mkdir -p "$T/home/.claude/skills"
+remove() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --remove "$@" 2>&1; }
+printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && cat "%s/plugins.json"\nexit 0\n' "$T" >"$T/bin/claude"; chmod +x "$T/bin/claude"
+printf '[\n  {\n    "id": "marketing-skills@marketingskills"\n  },\n  {\n    "id": "paste-preview@claude-workflows"\n  },\n  {\n    "id": "workflows@claude-workflows"\n  }\n]\n' >"$T/plugins.json"
+
+out=$(remove marketing --dry-run)
+check "--remove uninstalls the plugin" "$out" "plugin uninstall marketing-skills@marketingskills --scope user"
+check_not "--remove installs nothing" "$out" "plugin install"
+check_not "--remove touches only the name given" "$out" "paste-preview"
+check "--remove keeps their own files" "$out" "workflows.local.md"
+check "--remove says a plugin is not there" "$(remove ponytail --dry-run)" "= ponytail is not installed"
+check "--remove: an unknown name exits 2" "$(remove nope --dry-run; echo "code $?")" "code 2"
+check "--remove: an unknown name is shown" "$(remove nope --dry-run)" "unknown name: nope"
+check "--remove does not run with --with" "$(remove marketing --with byebye; echo "code $?")" "code 2"
+check "--remove does not run with --update" "$(remove marketing --update)" "runs on its own"
+
+ln -s /nowhere "$T/home/.claude/skills/impeccable"
+remove impeccable >/dev/null
+[ -L "$T/home/.claude/skills/impeccable" ] && bad "--remove left the skill link" || ok "--remove takes out a skill link"
+mkdir -p "$T/home/.claude/skills/mine"; echo keep >"$T/home/.claude/skills/mine/notes.md"
+mv "$T/home/.claude/skills/mine" "$T/home/.claude/skills/ui-ux-pro-max"
+out=$(remove ui-ux-pro-max)
+check "--remove leaves a folder it did not make" "$out" "not a link this setup made"
+[ -e "$T/home/.claude/skills/ui-ux-pro-max/notes.md" ] && ok "--remove keeps that folder's files" || bad "--remove deleted a folder of their own"
+
+printf 'mine before\n' >"$T/home/.claude/CLAUDE.md"
+cat "$(dirname "$INSTALL")/claude-md-block.md" >>"$T/home/.claude/CLAUDE.md"
+printf 'mine after\n' >>"$T/home/.claude/CLAUDE.md"
+out=$(remove workflows)
+check "--remove workflows uninstalls the plugin" "$out" "plugin uninstall workflows@claude-workflows"
+grep -q 'claude-workflows:start' "$T/home/.claude/CLAUDE.md" && bad "--remove left the CLAUDE.md block" || ok "--remove takes out the CLAUDE.md block"
+grep -q 'mine before' "$T/home/.claude/CLAUDE.md" && grep -q 'mine after' "$T/home/.claude/CLAUDE.md" && ok "--remove keeps their own lines in CLAUDE.md" || bad "--remove lost their own CLAUDE.md lines"
+ls "$T/home/.claude/CLAUDE.md".bak.* >/dev/null 2>&1 && ok "--remove backs up CLAUDE.md first" || bad "--remove made no backup"
+
+touch "$T/home/.claude/.i-have-adhd-always"
+printf '[\n  {\n    "id": "i-have-adhd@i-have-adhd"\n  }\n]\n' >"$T/plugins.json"
+remove adhd >/dev/null
+[ -e "$T/home/.claude/.i-have-adhd-always" ] && bad "--remove left adhd switched on" || ok "--remove switches adhd off too"
+
+printf '[\n  {\n    "id": "paste-preview@claude-workflows"\n  }\n]\n' >"$T/plugins.json"
+printf 'my own line\n' >"$T/home/.zshenv"; cat "$(dirname "$INSTALL")/rex-images.sh" >>"$T/home/.zshenv"; printf 'after\n' >>"$T/home/.zshenv"
+remove paste-preview >/dev/null
+grep -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$T/home/.zshenv" && bad "--remove left the Rex lines" || ok "--remove takes out the Rex lines"
+grep -q 'my own line' "$T/home/.zshenv" && grep -q '^after' "$T/home/.zshenv" && ok "--remove keeps the rest of the startup file" || bad "--remove changed the rest of the startup file"
+
+# Someone running the installer by hand still learns what they did not get.
+rm -rf "$T/home/.claude"; echo '[]' >"$T/plugins.json"
+out=$(install)
+check "the end names an extra and what it does" "$out" "dev-servers    pills above the prompt"
+check "the end shows how to add them" "$out" "--update --with"
+check "the end shows how to take things out" "$out" "--remove <names>"
+check "the end points at the guided setup" "$out" "set up claude-workflows"
+check "--help lists the examples" "$(HOME=$T/home bash "$INSTALL" --help)" "take one back out"
 
 # With a fixed version, `claude plugin update` keeps the old files until someone raises it. Without one, every commit is an update.
 for p in workflows byebye paste-preview dev-servers; do

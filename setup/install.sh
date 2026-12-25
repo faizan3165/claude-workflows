@@ -1,12 +1,15 @@
 #!/usr/bin/env bash
 # Installs the claude-workflows setup for Claude Code. Safe to re-run (it updates in place).
 # Usage: setup/install.sh [--with <names>|all] [--without <names>] [--terminal <names>] [--auto-update on|off] [--update] [--dry-run] [--audit]
+#        setup/install.sh --remove <names>|all [--dry-run]
 #   Installed unless left out: superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify
 #   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers
-#   --terminal: where they use Claude Code (rex, kitty, ghostty, iterm, other), for paste-preview. Default: the terminal this runs in
+#   --terminal: which terminal Claude Code runs in (rex, kitty, ghostty, iterm, other), for paste-preview. Default: this one
 #   On Windows, paste-preview and dev-servers are left out: they don't work there yet
 #   --auto-update: whether Claude Code updates this repo's plugins by itself. Left alone without it
 #   --update touches only what is already installed, plus --with. --without never uninstalls. --no-graphify = --without graphify
+#   --remove takes any of those names, or `workflows` for this repo's own plugin, and takes it back out: the plugin or
+#     skill link, the adhd switch, the Rex lines, the CLAUDE.md block. It runs on its own and keeps your own files
 #
 # What it touches:
 #   - Claude Code plugins (user scope) via `claude plugin marketplace add` / `claude plugin install`
@@ -33,6 +36,11 @@ RULES="$(dirname "$BLOCK")/house-rules.md"
 REX_IMAGES="$(dirname "$BLOCK")/rex-images.sh"
 CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify"
 EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers"
+REMOVE=""
+PLUGIN_OF="superpowers=superpowers@claude-plugins-official mattpocock=mattpocock-skills@mattpocock taste-skill=taste-skill@taste-skill
+diagram-design=diagram-design@diagram-design ponytail=ponytail@ponytail adhd=i-have-adhd@i-have-adhd hallmark=hallmark@hallmark
+marketing=marketing-skills@marketingskills byebye=byebye@claude-workflows paste-preview=paste-preview@claude-workflows
+dev-servers=dev-servers@claude-workflows workflows=workflows@claude-workflows"
 TERMINAL=${TERM_PROGRAM:-} WITH="" WITHOUT="" SKIPPED="" AUTO="" UPDATE=0 DRY_RUN=0 AUDIT=0
 export PATH="$HOME/.local/bin:$PATH"
 case $(uname -s) in
@@ -51,16 +59,34 @@ while [ $# -gt 0 ]; do
     --terminal=*) TERMINAL=${1#*=}; check_terminal=1; shift ;;
     --auto-update) AUTO=${2?--auto-update needs on or off}; check_auto=1; shift 2 ;;
     --auto-update=*) AUTO=${1#*=}; check_auto=1; shift ;;
+    --remove) REMOVE=${2?--remove needs a comma-separated list}; shift 2 ;;
+    --remove=*) REMOVE=${1#*=}; shift ;;
     --no-graphify) WITHOUT=$WITHOUT,graphify; shift ;;
     --update) UPDATE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
     --audit) AUDIT=1; shift ;;
-    -h|--help) sed -n '2,9p' "$0"; exit 0 ;;
+    -h|--help)
+      sed -n '2,12p' "$0" | sed 's/^# //; s/^#//'
+      echo
+      echo "Examples:"
+      echo "  bash $0                                  the workflows plugin and the core skills"
+      echo "  bash $0 --with paste-preview,byebye      add two of the extras"
+      echo "  bash $0 --update --with all              update what is there and add the rest"
+      echo "  bash $0 --remove marketing               take one back out"
+      echo "  bash $0 --with all --dry-run             show every change, do none of them"
+      exit 0 ;;
     *) echo "unknown option: $1" >&2; exit 2 ;;
   esac
 done
 
-WITH=${WITH//[[:space:]]/} WITHOUT=${WITHOUT//[[:space:]]/} TERMINAL=${TERMINAL//[[:space:]]/}
+WITH=${WITH//[[:space:]]/} WITHOUT=${WITHOUT//[[:space:]]/} TERMINAL=${TERMINAL//[[:space:]]/} REMOVE=${REMOVE//[[:space:]]/}
+REMOVABLE="$CORE $EXTRAS workflows"
+if [ -n "$REMOVE" ]; then
+  [ -z "$WITH$WITHOUT$AUTO" ] && [ "$UPDATE" = 0 ] && [ "$AUDIT" = 0 ] || { echo "--remove runs on its own (only --dry-run goes with it)" >&2; exit 2; }
+  for name in ${REMOVE//,/ }; do
+    case " $REMOVABLE all " in *" $name "*) ;; *) echo "unknown name: $name (choose from: $REMOVABLE all)" >&2; exit 2 ;; esac
+  done
+fi
 if [ -n "${check_terminal:-}" ]; then
   for name in ${TERMINAL//,/ }; do
     case $name in rex|kitty|ghostty|iterm|other) ;; *) echo "unknown terminal: $name (choose from: rex kitty ghostty iterm other)" >&2; exit 2 ;; esac
@@ -72,6 +98,28 @@ fi
 for name in ${WITH//,/ } ${WITHOUT//,/ }; do
   case " $CORE $EXTRAS all " in *" $name "*) ;; *) echo "unknown name: $name (choose from: $CORE $EXTRAS all)" >&2; exit 2 ;; esac
 done
+
+what_is() { # <name>: one line for the person reading the output
+  case $1 in
+    superpowers) echo "process skills: brainstorming, plans, TDD, debugging" ;;
+    mattpocock) echo "TypeScript and code-review skills" ;;
+    taste-skill) echo "design taste for frontend work and copy" ;;
+    diagram-design) echo "architecture and flow diagrams" ;;
+    impeccable) echo "frontend design, critique and polish" ;;
+    ui-ux-pro-max) echo "UI and UX patterns, palettes, fonts" ;;
+    security-audit) echo "security review of code and config" ;;
+    graphify) echo "answers questions about big repos from a graph" ;;
+    ponytail) echo "lazy senior dev: the smallest change that works" ;;
+    adhd) echo "short replies, numbered steps, one next action" ;;
+    hallmark) echo "website and landing page design" ;;
+    marketing) echo "53 marketing skills (ads, SEO, launches)" ;;
+    byebye) echo "say bye and the session wraps up and closes" ;;
+    paste-preview) echo "shows a pasted image in the terminal" ;;
+    dev-servers) echo "pills above the prompt for running servers" ;;
+    workflows) echo "this repo's own plugin: routing and the pre-PR gate" ;;
+    *) echo "" ;;
+  esac
+}
 
 run() { echo "+ $*"; [ "$DRY_RUN" = 1 ] || "$@"; }
 has() { command -v "$1" >/dev/null 2>&1; }
@@ -89,6 +137,67 @@ pick() { # <name> <command that succeeds if it is already installed>
 
 for tool in claude git; do has "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }; done
 
+PLUGINS=$(claude plugin list --json 2>/dev/null || true)
+installed() { case $PLUGINS in *"\"id\": \"$1\""*) return 0 ;; *) return 1 ;; esac; }
+# Profiles can share one plugins folder, so a plugin can be installed and still off in this one.
+switched_off() { printf '%s\n' "$PLUGINS" | awk -v id="\"id\": \"$1\"" '/"id": /{mine=index($0,id)} mine && /"enabled": false/{off=1} END{exit !off}'; }
+
+
+drop_link() { # <skill name>: takes out a link this installer made, never a folder of their own
+  local dest=$CONFIG_DIR/skills/$1
+  if [ -L "$dest" ]; then run rm "$dest"; return 0; fi
+  if [ ! -e "$dest" ]; then echo "= $1 is not there"; return 0; fi
+  if [ "$OS" = Windows ] && [ -d "$dest" ]; then # a junction, which rmdir takes out without touching what it points at
+    if [ "$DRY_RUN" = 1 ]; then echo "+ rm $dest"; return 0; fi
+    cmd //c rmdir "$(cygpath -w "$dest")" >/dev/null 2>&1 && return 0
+  fi
+  if [ -d "$dest" ] && [ -e "$dest/SKILL.md" ]; then run rm -rf "$dest"; return 0; fi
+  echo "! $dest is not a link this setup made; left untouched"
+}
+
+drop_block() { # <file> <first line of the block> <last line>: cuts it out, keeping a backup
+  local file=$1 start=$2 end=$3 tmp
+  [ -e "$file" ] && grep -qF "$start" "$file" || { echo "= nothing to take out of $file"; return 0; }
+  if [ "$DRY_RUN" = 1 ]; then echo "+ take the claude-workflows lines out of $file"; return 0; fi
+  tmp=$(mktemp)
+  awk -v s="$start" -v e="$end" 'index($0,s){skip=1} !skip{print} index($0,e){skip=0}' "$file" >"$tmp"
+  cp "$file" "$file.bak.$(date +%Y%m%d%H%M%S)"
+  cat "$tmp" >"$file"; rm -f "$tmp"
+  echo "+ took the claude-workflows lines out of $file (the copy before it is beside it)"
+}
+
+rex_file() { # prints the startup file the Rex lines went into, if it has them
+  local file
+  case ${SHELL##*/} in
+    zsh) file=${ZDOTDIR:-$HOME}/.zshenv ;;
+    bash) for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do [ -e "$file" ] && break; done ;;
+    *) return 1 ;;
+  esac
+  grep -qs CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$file" && printf '%s' "$file"
+}
+
+if [ -n "$REMOVE" ]; then
+  echo "== Removing"
+  for name in $REMOVABLE; do
+    listed "$REMOVE" "$name" || continue
+    id=""
+    for pair in $PLUGIN_OF; do case $pair in "$name="*) id=${pair#*=} ;; esac; done
+    if [ -n "$id" ]; then
+      if installed "$id"; then run claude plugin uninstall "$id" --scope user; else echo "= $name is not installed"; fi
+    else
+      drop_link "$name"
+    fi
+    case $name in
+      adhd) [ -e "$CONFIG_DIR/.i-have-adhd-always" ] && run rm "$CONFIG_DIR/.i-have-adhd-always" || true ;;
+      paste-preview) file=$(rex_file) && [ -n "$file" ] && drop_block "$file" 'claude-workflows: lets Claude Code draw images in Rex' 'claude-workflows: end' || true ;;
+      graphify) has graphify && echo "! The graphify command itself is still installed and may be shared with other profiles. To take it out too: uv tool uninstall graphifyy (or pipx uninstall graphifyy)" || true ;;
+      workflows) drop_block "$CONFIG_DIR/CLAUDE.md" '<!-- claude-workflows:start' '<!-- claude-workflows:end -->' ;;
+    esac
+  done
+  echo "== Done. Restart Claude Code. Your own files stay as they are: $CONFIG_DIR/workflows.local.md, and anything outside the block in $CONFIG_DIR/CLAUDE.md."
+  exit 0
+fi
+
 link() { # <target> <link>
   if [ "$OS" != Windows ]; then ln -sfn "$1" "$2"; return; fi
   # Git Bash's ln copies the folder, and a copy never updates. A junction is a real link and needs no admin rights.
@@ -105,11 +214,6 @@ marketplace() { # <name> <source>
     run claude plugin marketplace add "$2"
   fi
 }
-
-PLUGINS=$(claude plugin list --json 2>/dev/null || true)
-installed() { case $PLUGINS in *"\"id\": \"$1\""*) return 0 ;; *) return 1 ;; esac; }
-# Profiles can share one plugins folder, so a plugin can be installed and still off in this one.
-switched_off() { printf '%s\n' "$PLUGINS" | awk -v id="\"id\": \"$1\"" '/"id": /{mine=index($0,id)} mine && /"enabled": false/{off=1} END{exit !off}'; }
 
 plugin() { # <plugin@marketplace> [name in --with]
   if installed "$1"; then
@@ -173,24 +277,27 @@ rex_images() { # the other terminals need nothing
   case ${SHELL##*/} in
     zsh) file=${ZDOTDIR:-$HOME}/.zshenv ;;
     bash) for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do [ -e "$file" ] && break; done ;;
-    *) echo "! paste-preview needs the lines in $REX_IMAGES in the startup file of ${SHELL:-an unknown shell}. Tell the user, and add them for them in that shell's syntax."; return 0 ;;
+    *) echo "! paste-preview needs the lines in $REX_IMAGES in the startup file of ${SHELL:-an unknown shell}. Add them there in that shell's syntax, or ask Claude to."; return 0 ;;
   esac
   if grep -qs CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$file"; then echo "= $file already lets Claude Code draw images in Rex"; return 0; fi
   if [ "$DRY_RUN" = 1 ]; then echo "+ let Claude Code draw images in Rex: add a few lines to $file"; return 0; fi
   if [ -s "$file" ]; then cp "$file" "$file.bak.$(date +%Y%m%d%H%M%S)"; fi
   { echo; cat "$REX_IMAGES"; } >> "$file"
-  echo "! Added a few lines to $file so Claude Code can draw images in Rex. Tell the user to start it in a new Rex tab; old tabs don't have them."
+  echo "! Added a few lines to $file so Claude Code can draw images in Rex. Start it in a new Rex tab; old tabs don't have them."
 }
 
 # Claude Code refuses a mod when it is older than the mod needs; the rest still installs.
 for mod in byebye paste-preview dev-servers; do
   if listed "$NOT_HERE" "$mod"; then
-    if listed "$WITH" "$mod" && ! listed "$WITHOUT" "$mod"; then echo "! $mod doesn't work on $OS yet, so it was left out. Tell the user."; fi
+    if listed "$WITH" "$mod" && ! listed "$WITHOUT" "$mod"; then echo "! $mod doesn't work on $OS yet, so it was left out."; fi
     continue
   fi
   pick "$mod" installed "$mod@claude-workflows" || continue
   if ! plugin "$mod@claude-workflows" "$mod"; then SKIPPED="$SKIPPED,$mod"
-  elif [ "$mod" = paste-preview ]; then rex_images; fi
+  elif [ "$mod" = paste-preview ]; then
+    rex_images
+    [ -z "${TMUX:-}" ] || echo "! In tmux the preview needs tmux 3.3 or newer and two lines in ~/.tmux.conf: set -g allow-passthrough on, set -g focus-events on. In iTerm2 it stays off inside tmux."
+  fi
 done
 # The adhd plugin stays off until this file exists.
 if listed "$WITH" adhd && ! listed "$WITHOUT" adhd; then run touch "$CONFIG_DIR/.i-have-adhd-always"; fi
@@ -287,14 +394,19 @@ elif [ "$DRY_RUN" = 1 ]; then
   echo "+ add the house rules to $local_md:"; grep '^- ' "$RULES"
 else
   { echo; cat "$RULES"; } >> "$local_md"
-  echo "! House rules are on. Tell the user what they are, and that they can change them in $local_md:"; grep '^- ' "$RULES"
+  echo "! Three house rules are on. Change or delete any of them in $local_md; updates never touch that section:"; grep '^- ' "$RULES"
 fi
 
 echo "== Done. Restart Claude Code, then just ask in plain words (\"fix …\", \"is this ready for a PR?\", \"polish this screen\")."
 if [ -n "$SKIPPED" ]; then
-  echo "! Not installed: ${SKIPPED#,}. Tell the user. To add any of them later:"
-  echo "  bash $0 --update --with ${SKIPPED#,}"
+  echo
+  echo "Not installed: ${SKIPPED#,}. Each one, and what it does:"
+  for name in ${SKIPPED//,/ }; do printf '  %-14s %s\n' "$name" "$(what_is "$name")"; done
+  echo "  Add any of them:    bash $0 --update --with ${SKIPPED#,}"
 fi
+echo "  Take any back out:  bash $0 --remove <names>"
+echo "  Walk through it with Claude instead: open Claude Code here and say \"set up claude-workflows\"."
+
 
 if [ "$AUDIT" = 1 ]; then
   echo "+ claude /workflows:audit-setup"
