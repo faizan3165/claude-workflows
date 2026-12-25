@@ -15,7 +15,9 @@ printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" >"$T/bin/git"; chmod +x
 echo Darwin >"$T/os"; printf '#!/bin/sh\ncat "%s/os"\n' "$T" >"$T/bin/uname"; chmod +x "$T/bin/uname"
 echo '[]' >"$T/plugins.json"
 
-install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
+JQ_DIR=$(dirname "$(command -v jq 2>/dev/null)" 2>/dev/null)
+[ -x "$JQ_DIR/jq" ] || [ -x "$JQ_DIR/jq.exe" ] || { echo "FAIL these tests need jq on PATH"; exit 1; }
+install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
 check() { case $2 in *"$3"*) ok "$1" ;; *) bad "$1 (missing: $3)"; printf '%s\n' "$2" | head -5 | sed 's/^/     got: /' ;; esac; }
 check_not() { case $2 in *"$3"*) bad "$1 (found: $3)" ;; *) ok "$1" ;; esac; }
 
@@ -94,7 +96,7 @@ check "a first setup switches on workflows" "$(install)" "plugin enable workflow
 
 # Real runs from here: --without all needs no network, and the stub `claude` does nothing.
 rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
-real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
+real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
 real --dry-run >/dev/null; [ ! -e "$local_md" ] && ok "a dry run writes no house rules" || bad "a dry run wrote $local_md"
 out=$(real)
 check "house rules: a new install tells the user they are on" "$out" "house rules are on"
@@ -186,7 +188,7 @@ cmp -s "$settings" "$T/before.json" && ok "stable: a failed switch puts settings
 
 # --remove takes back out what the installer put in, and nothing else.
 rm -rf "$T/home/.claude" "$T/cache"; mkdir -p "$T/home/.claude/skills"
-remove() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --remove "$@" 2>&1; }
+remove() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --remove "$@" 2>&1; }
 printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && cat "%s/plugins.json"\nexit 0\n' "$T" >"$T/bin/claude"; chmod +x "$T/bin/claude"
 printf '[\n  {\n    "id": "marketing-skills@marketingskills"\n  },\n  {\n    "id": "paste-preview@claude-workflows"\n  },\n  {\n    "id": "workflows@claude-workflows"\n  }\n]\n' >"$T/plugins.json"
 
@@ -280,7 +282,6 @@ NO_PLUGINS=superpowers,mattpocock,taste-skill,diagram-design,impeccable,ui-ux-pr
 check_not "the status line stays out unless asked for" "$(install --without all)" "Status line"
 check "--with statusline says what it writes" "$(install --with statusline --without $NO_PLUGINS --dry-run)" "writes statusLine"
 settings_of() { TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" "$@" >/dev/null 2>&1; }
-JQ_DIR=$(dirname "$(command -v jq)")
 settings_of --with statusline --without $NO_PLUGINS
 grep -q '"statusLine"' "$T/home/.claude/settings.json" && ok "--with statusline writes it into settings" || bad "--with statusline wrote nothing"
 grep -q 'setup/statusline.sh' "$T/home/.claude/settings.json" && ok "it points at the script in this clone" || bad "it points somewhere else"
@@ -301,10 +302,14 @@ mkdir -p "$T/nojq"; for tool in sh bash sed grep awk date mktemp cp mv rm mkdir 
 done
 cp "$T/bin/claude" "$T/nojq/claude"
 printf '{}\n' >"$T/home/.claude/settings.json"
-out=$(TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/nojq bash "$INSTALL" --with statusline --without $NO_PLUGINS 2>&1)
-check "without jq the status line is left out" "$out" "statusline needs jq"
-check "without jq it is named at the end" "$out" "Not installed: "
-grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "it wrote a status line without jq" || ok "without jq it writes nothing"
+if "$T/nojq/bash" -c 'command -v sed >/dev/null' 2>/dev/null; then
+  out=$(TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/nojq bash "$INSTALL" --with statusline --without $NO_PLUGINS 2>&1)
+  check "without jq the status line is left out" "$out" "statusline needs jq"
+  check "without jq it is named at the end" "$out" "Not installed: "
+  grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "it wrote a status line without jq" || ok "without jq it writes nothing"
+else
+  echo "ok   (skipped on this system: a PATH without jq cannot run the stand-in tools)"
+fi
 
 # Someone running the installer by hand still learns what they did not get.
 rm -rf "$T/home/.claude"; echo '[]' >"$T/plugins.json"
