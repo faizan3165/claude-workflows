@@ -21,7 +21,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
         suite: [install, scan, probe]
         exclude:
           - os: windows-latest # dev-servers doesn't work there yet
@@ -36,7 +36,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
@@ -51,12 +51,29 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [macos-latest, ubuntu-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v7
       - run: npm install -g @anthropic-ai/claude-code
+      - run: bash tests/real-install.sh
+
+  # macOS runners queue for a long time and are often cancelled before they start, and every change is
+  # run on a Mac by hand before it is pushed. These jobs still report, but stable does not wait for them.
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - run: bash tests/install-test.sh
+      - run: bash tests/scan-test.sh
+      - run: bash tests/probe-test.sh
+      - run: npm install -g @anthropic-ai/claude-code
+      - run: claude plugin validate .
+      - run: |
+          for plugin in plugins/*/; do claude plugin validate "$plugin"; done
+          for mod in byebye paste-preview dev-servers; do claude plugin test "plugins/$mod"; done
       - run: bash tests/real-install.sh
 
   stable:
