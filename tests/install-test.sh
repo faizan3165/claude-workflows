@@ -15,13 +15,15 @@ printf '#!/bin/sh\nexec "%s" "$@"\n' "$(command -v git)" >"$T/bin/git"; chmod +x
 echo Darwin >"$T/os"; printf '#!/bin/sh\ncat "%s/os"\n' "$T" >"$T/bin/uname"; chmod +x "$T/bin/uname"
 echo '[]' >"$T/plugins.json"
 
-install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
+JQ_DIR=$(dirname "$(command -v jq 2>/dev/null)" 2>/dev/null)
+[ -x "$JQ_DIR/jq" ] || [ -x "$JQ_DIR/jq.exe" ] || { echo "FAIL these tests need jq on PATH"; exit 1; }
+install() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --dry-run "$@" 2>&1; }
 check() { case $2 in *"$3"*) ok "$1" ;; *) bad "$1 (missing: $3)"; printf '%s\n' "$2" | head -5 | sed 's/^/     got: /' ;; esac; }
 check_not() { case $2 in *"$3"*) bad "$1 (found: $3)" ;; *) ok "$1" ;; esac; }
 
 out=$(install)
-check "default: names every extra left out" "$out" "Not installed: ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers."
-check "default: prints the command that adds them" "$out" "--update --with ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers"
+check "default: names every extra left out" "$out" "Not installed: ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers,statusline."
+check "default: prints the command that adds them" "$out" "--update --with ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers,statusline"
 check "default: installs the core" "$out" "install superpowers@claude-plugins-official"
 check_not "default: installs no extra" "$out" "install hallmark@hallmark"
 for mod in byebye paste-preview dev-servers; do check_not "default: leaves $mod out" "$out" "install $mod"; done
@@ -29,7 +31,7 @@ for mod in byebye paste-preview dev-servers; do check_not "default: leaves $mod 
 out=$(install --with 'adhd, hallmark')
 check "a space after the comma keeps the second name" "$out" "install hallmark@hallmark"
 check "adhd is switched on, not just installed" "$out" "touch $T/home/.claude/.i-have-adhd-always"
-check "names only the extras left out" "$out" "Not installed: ponytail,marketing,byebye,paste-preview,dev-servers."
+check "names only the extras left out" "$out" "Not installed: ponytail,marketing,byebye,paste-preview,dev-servers,statusline."
 
 out=$(install --with all)
 check "all installs marketing" "$out" "install marketing-skills@marketingskills"
@@ -49,7 +51,7 @@ for flag in --with --without; do
   check "$flag: an unknown name is shown" "$out" "unknown name: i-have-adhd"
   check_not "$flag: an unknown name stops before installing" "$out" "plugin install"
   check "$flag without a list says so" "$(install $flag)" "$flag needs"
-  check "$flag with an empty list changes nothing" "$(install $flag '')" "Not installed: ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers."
+  check "$flag with an empty list changes nothing" "$(install $flag '')" "Not installed: ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers,statusline."
 done
 
 printf '[\n  {\n    "id": "workflows@claude-workflows"\n  },\n  {\n    "id": "i-have-adhd@i-have-adhd"\n  }\n]\n' >"$T/plugins.json"
@@ -94,7 +96,7 @@ check "a first setup switches on workflows" "$(install)" "plugin enable workflow
 
 # Real runs from here: --without all needs no network, and the stub `claude` does nothing.
 rm -rf "$T/home/.claude"; local_md=$T/home/.claude/workflows.local.md
-real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
+real() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --without all "$@" 2>&1; }
 real --dry-run >/dev/null; [ ! -e "$local_md" ] && ok "a dry run writes no house rules" || bad "a dry run wrote $local_md"
 out=$(real)
 check "house rules: a new install tells the user they are on" "$out" "house rules are on"
@@ -186,7 +188,7 @@ cmp -s "$settings" "$T/before.json" && ok "stable: a failed switch puts settings
 
 # --remove takes back out what the installer put in, and nothing else.
 rm -rf "$T/home/.claude" "$T/cache"; mkdir -p "$T/home/.claude/skills"
-remove() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --remove "$@" 2>&1; }
+remove() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --remove "$@" 2>&1; }
 printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && cat "%s/plugins.json"\nexit 0\n' "$T" >"$T/bin/claude"; chmod +x "$T/bin/claude"
 printf '[\n  {\n    "id": "marketing-skills@marketingskills"\n  },\n  {\n    "id": "paste-preview@claude-workflows"\n  },\n  {\n    "id": "workflows@claude-workflows"\n  }\n]\n' >"$T/plugins.json"
 
@@ -273,6 +275,51 @@ grep -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$T/home/.bash_profile" && bad "--remo
 echo MINGW64_NT-10.0-26100 >"$T/os"
 check "Windows: names the mods it cannot install" "$(install --with all)" "Not installed: paste-preview,dev-servers."
 echo Darwin >"$T/os"
+
+# The status line: opt-in, follows this clone, and only ours comes out again.
+rm -rf "$T/home/.claude"; mkdir -p "$T/home/.claude"; echo '[]' >"$T/plugins.json"
+NO_PLUGINS=superpowers,mattpocock,taste-skill,diagram-design,impeccable,ui-ux-pro-max,security-audit,graphify,ponytail,adhd,hallmark,marketing,byebye,paste-preview,dev-servers
+check_not "the status line stays out unless asked for" "$(install --without all)" "Status line"
+check "--with statusline says what it writes" "$(install --with statusline --without $NO_PLUGINS --dry-run)" "writes statusLine"
+settings_of() { TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" "$@" >/dev/null 2>&1; }
+settings_of --with statusline --without $NO_PLUGINS
+grep -q '"statusLine"' "$T/home/.claude/settings.json" && ok "--with statusline writes it into settings" || bad "--with statusline wrote nothing"
+grep -q 'setup/statusline.sh' "$T/home/.claude/settings.json" && ok "it points at the script in this clone" || bad "it points somewhere else"
+cp "$T/home/.claude/settings.json" "$T/settings-before"
+settings_of --with statusline --without $NO_PLUGINS
+cmp -s "$T/settings-before" "$T/home/.claude/settings.json" && ok "a second real run leaves settings untouched" || bad "a second real run rewrote settings"
+check "a second run says it is already on" "$(install --with statusline --without $NO_PLUGINS)" "already on"
+settings_of --remove statusline
+grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "--remove left the status line" || ok "--remove takes the status line out"
+ls "$T/home/.claude"/settings.json.bak.* >/dev/null 2>&1 && ok "--remove backs up settings first" || bad "--remove made no backup of settings"
+
+# A status line of their own is never touched.
+printf '{\n  "statusLine": {\n    "type": "command",\n    "command": "bash ~/mine.sh"\n  }\n}\n' >"$T/home/.claude/settings.json"
+out=$(TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:$JQ_DIR:/usr/bin:/bin bash "$INSTALL" --remove statusline 2>&1)
+check "--remove leaves a status line of their own" "$out" "not the one from this setup"
+grep -q 'mine.sh' "$T/home/.claude/settings.json" && ok "--remove keeps their own status line" || bad "--remove deleted their status line"
+
+printf '{\n  "statusLine": {\n    "type": "command",\n    "command": "bash ~/mine.sh"\n  }\n}\n' >"$T/home/.claude/settings.json"
+out=$(install --with statusline --without $NO_PLUGINS)
+check "a status line of their own is not replaced" "$out" "already shows a status line of its own"
+settings_of --with statusline --without $NO_PLUGINS
+grep -q 'mine.sh' "$T/home/.claude/settings.json" && ok "--with statusline keeps their own status line" || bad "--with statusline overwrote their status line"
+rm -f "$T/home/.claude"/settings.json.bak.*
+
+# Without jq there is no status line, and the run says so instead of writing a broken one.
+mkdir -p "$T/nojq"; for tool in sh bash sed grep awk date mktemp cp mv rm mkdir rmdir basename dirname cat ls find touch cmp printf stat tr sort uniq head tail wc chmod ln git perl; do
+  src=$(PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin command -v $tool) && ln -sf "$src" "$T/nojq/$tool"
+done
+cp "$T/bin/claude" "$T/nojq/claude"
+printf '{}\n' >"$T/home/.claude/settings.json"
+if PATH=$T/nojq "$T/nojq/bash" -c 'command -v sed >/dev/null && ! command -v jq >/dev/null' 2>/dev/null; then
+  out=$(TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/nojq bash "$INSTALL" --with statusline --without $NO_PLUGINS 2>&1)
+  check "without jq the status line is left out" "$out" "statusline needs jq"
+  check "without jq it is named at the end" "$out" "Not installed: "
+  grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "it wrote a status line without jq" || ok "without jq it writes nothing"
+else
+  echo "ok   (skipped on this system: a PATH without jq cannot run the stand-in tools)"
+fi
 
 # Someone running the installer by hand still learns what they did not get.
 rm -rf "$T/home/.claude"; echo '[]' >"$T/plugins.json"
