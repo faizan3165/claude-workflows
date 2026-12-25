@@ -140,6 +140,7 @@ pick() { # <name> <command that succeeds if it is already installed>
 
 # Taking things out clones nothing, so it needs no git.
 NEEDS=claude; [ -n "${removing:-}" ] || NEEDS="claude git"
+[ "${REMOVE:-}" = statusline ] && NEEDS=""   # that one only edits this profile's settings.json
 for tool in $NEEDS; do has "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }; done
 
 startup_file() { # prints the file the Rex lines belong in for this shell, the same one when installing and when removing
@@ -208,28 +209,55 @@ rex_file() { # prints the startup file that holds the Rex lines, wherever a past
   return 1
 }
 
-drop_statusline() { # only ours comes out; a status line of their own is left alone
-  local settings=$CONFIG_DIR/settings.json tmp
-  if [ ! -e "$settings" ] || ! grep -qs '"statusLine"' "$settings"; then echo "= no status line to take out"; return 0; fi
-  if ! grep -qs 'statusline\.sh' "$settings"; then echo "! the status line in $settings is not the one from this setup; left untouched"; return 0; fi
-  if ! has jq; then echo "! taking the status line out needs jq; take statusLine out of $settings by hand" >&2; return 1; fi
-  if [ "$DRY_RUN" = 1 ]; then echo "+ take the status line out of $settings"; return 0; fi
-  tmp=$settings.new.$$
-  jq 'del(.statusLine)' "$settings" >"$tmp" 2>/dev/null && [ -s "$tmp" ] || { rm -f "$tmp"; echo "! could not read $settings; left untouched" >&2; return 1; }
-  cp "$settings" "$settings.bak.$(date +%Y%m%d%H%M%S)" || { rm -f "$tmp"; echo "! could not back up $settings; left untouched" >&2; return 1; }
+settings_file() { # the real file, so a settings.json kept as a symlink stays a symlink
+  local f=$CONFIG_DIR/settings.json
+  while [ -L "$f" ]; do
+    local to; to=$(readlink "$f") || break
+    case $to in /*) f=$to ;; *) f=$(dirname "$f")/$to ;; esac
+  done
+  printf '%s' "$f"
+}
+
+edit_settings() { # $1 a jq program, $2 what to call the result; keeps the file's permissions and backs it up
+  local settings tmp mode backup
+  settings=$(settings_file); tmp=$settings.new.$$
+  jq "$1" "$settings" >"$tmp" 2>/dev/null && [ -s "$tmp" ] || { rm -f "$tmp"; echo "! could not read $settings; left untouched" >&2; return 1; }
+  mode=$(stat -f %Lp "$settings" 2>/dev/null || stat -c %a "$settings" 2>/dev/null) && [ -n "$mode" ] && chmod "$mode" "$tmp" 2>/dev/null
+  backup=$settings.bak.$(date +%Y%m%d%H%M%S).$$
+  cp -p "$settings" "$backup" || { rm -f "$tmp"; echo "! could not back up $settings; left untouched" >&2; return 1; }
   mv "$tmp" "$settings" || { rm -f "$tmp"; echo "! could not write $settings" >&2; return 1; }
-  echo "+ status line taken out of $settings (the copy before it is beside it)"
+  echo "+ $2 ($settings; the copy before it is at $backup)"
+}
+
+statusline_now() { # the status-line command this profile runs, if any
+  local settings; settings=$(settings_file)
+  [ -e "$settings" ] || return 1
+  if has jq; then jq -r '.statusLine.command // empty' "$settings" 2>/dev/null; else grep -o '"command"[^,}]*' "$settings" 2>/dev/null | head -1; fi
+}
+
+drop_statusline() { # only ours comes out; a status line of their own is left alone
+  local now; now=$(statusline_now) || true
+  if [ -z "${now:-}" ]; then echo "= no status line to take out"; return 0; fi
+  case $now in *"$STATUSLINE"*) ;; *) echo "! the status line in $(settings_file) is not the one from this setup; left untouched"; return 0 ;; esac
+  if ! has jq; then echo "! taking the status line out needs jq; take statusLine out of $(settings_file) by hand" >&2; return 1; fi
+  if [ "$DRY_RUN" = 1 ]; then echo "+ take the status line out of $(settings_file)"; return 0; fi
+  edit_settings 'del(.statusLine)' "status line taken out"
 }
 
 if [ -n "${removing:-}" ]; then
   echo "== Removing"
+  if listed "$REMOVE" statusline; then drop_statusline || failed=1; fi
+  if [ -n "${PLUGINS_FAILED:-}" ] && [ "$REMOVE" = statusline ]; then
+    [ -n "${failed:-}" ] && exit 1
+    exit 0
+  fi
   if [ -n "${PLUGINS_FAILED:-}" ]; then
     echo "! Could not ask Claude Code what is installed, so nothing was uninstalled. Check that \`claude plugin list\` works, then run this again." >&2
     exit 1
   fi
   for name in $REMOVABLE; do
     listed "$REMOVE" "$name" || continue
-    if [ "$name" = statusline ]; then drop_statusline || failed=1; continue; fi
+    [ "$name" = statusline ] && continue
     id=""
     for pair in $PLUGIN_OF; do case $pair in "$name="*) id=${pair#*=} ;; esac; done
     if [ -n "$id" ]; then
@@ -354,24 +382,28 @@ for mod in byebye paste-preview dev-servers; do
     [ -z "${TMUX:-}" ] || echo "! In tmux the preview needs tmux 3.3 or newer and two lines in ~/.tmux.conf: set -g allow-passthrough on, set -g focus-events on. In iTerm2 it stays off inside tmux."
   fi
 done
+sl_command() { # the command Claude Code runs, with the path quoted so no part of it is taken as shell syntax
+  printf "bash '%s'" "$(printf '%s' "$STATUSLINE" | sed "s/'/'\\\\''/g")"
+}
+
 has_statusline() { # true when this profile's status line is the one from this setup
-  [ -e "$CONFIG_DIR/settings.json" ] || return 1
-  grep -qs 'statusline\.sh' "$CONFIG_DIR/settings.json"
+  local now; now=$(statusline_now) || return 1
+  case ${now:-} in *"$STATUSLINE"*) return 0 ;; *) return 1 ;; esac
 }
 
 set_statusline() {
-  local settings=$CONFIG_DIR/settings.json tmp
+  local settings now
+  settings=$(settings_file)
   if ! has jq; then echo "! statusline needs jq (brew install jq, apt install jq, or winget install jqlang.jq); left out"; SKIPPED="$SKIPPED,statusline"; return 0; fi
   if has_statusline; then echo "= status line already on, and it follows this clone"; return 0; fi
+  now=$(statusline_now) || true
+  if [ -n "${now:-}" ]; then echo "! this profile already shows a status line of its own: $now"; echo "  it is kept. To use this one instead, take that line out of $settings (a copy is made first) and run this again with --with statusline"; SKIPPED="$SKIPPED,statusline"; return 0; fi
   if [ "$DRY_RUN" = 1 ]; then echo "+ show the claude-workflows status line (writes statusLine in $settings)"; return 0; fi
-  mkdir -p "$CONFIG_DIR"; [ -e "$settings" ] || echo '{}' >"$settings"
-  tmp=$settings.new.$$
-  if ! jq --arg cmd "bash \"$STATUSLINE\"" '.statusLine = {type: "command", command: $cmd, refreshInterval: 1}' "$settings" >"$tmp" 2>/dev/null || [ ! -s "$tmp" ]; then
-    rm -f "$tmp"; echo "! Could not write statusLine into $settings; left as it was"; SKIPPED="$SKIPPED,statusline"; return 0
+  mkdir -p "$CONFIG_DIR"; [ -e "$settings" ] || { echo '{}' >"$settings"; chmod 600 "$settings" 2>/dev/null; }
+  if ! edit_settings "$(printf '.statusLine = {type: "command", command: %s, refreshInterval: 1}' "$(printf '%s' "$(sl_command)" | jq -R .)")" "status line on"; then
+    SKIPPED="$SKIPPED,statusline"; return 0
   fi
-  cp "$settings" "$settings.bak.$(date +%Y%m%d%H%M%S)"
-  mv "$tmp" "$settings"
-  echo "+ status line on. It reads $STATUSLINE, so updates arrive with the repo. For plain words instead of icons, set CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0"
+  echo "  It reads $STATUSLINE, so updates arrive with the repo. For plain words instead of icons, set CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0"
 }
 
 if pick statusline has_statusline; then echo "== Status line"; set_statusline; fi

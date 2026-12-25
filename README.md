@@ -55,7 +55,7 @@ It is used every day on macOS. On Linux and Windows the tests and a real install
 | `workflows:nextjs-stack` | Next.js App Router + React 19 + Tailwind v4 + shadcn/ui + React Hook Form + Zod conventions, with full form and error-handling examples |
 | agents `structure-checker`, `code-reviewer`, `simplify-reviewer`, `quality-checker` | The review stage of the gate, for any language |
 
-**Terminal add-ons, all opt-in (`--with <name>`):** an image preview for pasted screenshots, coloured pills for the servers Claude starts, a goodbye mode that wraps up and closes a session, and a status line that shows context used, how much of your 5-hour and weekly limits is gone, the folder, branch, model and profile. The status line fits itself to the window: one line when there is room, two when there isn't, and it never wraps. It needs `jq`, and `CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0` swaps its icons for words in a terminal without a Nerd Font.
+**Terminal add-ons, all opt-in (`--with <name>`):** an image preview for pasted screenshots, coloured pills for the servers Claude starts, a goodbye mode that wraps up and closes a session, and a status line that shows context used, your 5-hour limit with a bar and a reset countdown, your weekly limit as a percentage, and the folder, branch, model and profile. The status line fits itself to the window: one line when there is room, two when there isn't, and it never wraps. It needs `jq`, and `CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0` swaps its icons for words in a terminal without a Nerd Font.
 
 **Installed from their own repos (not copied here). Each one is optional (`--without <name>`); the workflows do that step themselves when a skill is missing:**
 
@@ -133,7 +133,7 @@ Keep anything private (company names, internal URLs, machine paths) in the proje
 - With the `adhd` extra, an empty `.i-have-adhd-always` file in the same folder. It switches the plugin on; delete it to switch it off.
 - `workflows.local.md` in the same folder, created with empty sections for your own additions and the three house rules. Setup adds the house rules once; after that, re-runs and plugin updates never touch the file.
 - With `paste-preview` in Rex, a few marked lines in `~/.zshenv` (or your bash profile), backed up first.
-- With `statusline`, the `statusLine` entry in `settings.json`, backed up first. It points at `setup/statusline.sh` in your clone, so pulling the repo updates it. A status line of your own is replaced only if you ask for this one, and `--remove statusline` puts things back without touching a status line this setup didn't write.
+- With `statusline`, the `statusLine` entry in `settings.json`, backed up first. It points at `setup/statusline.sh` in your clone, so pulling the repo updates it. A status line of your own is never replaced: the run says it kept yours and leaves this one out. `--remove statusline` takes out only a status line this setup wrote.
 - The graphify CLI via `uv` or `pipx`.
 - In `settings.json`, only this repo's marketplace entry: the `stable` branch it follows and your automatic updates answer. Backed up first.
 

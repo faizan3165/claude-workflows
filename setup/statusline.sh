@@ -33,6 +33,14 @@ else
 fi
 ELLIPSIS=$'\xe2\x80\xa6'
 
+is_num() { case ${1:-} in ''|*[!0-9.]*|*.*.*) return 1 ;; *) return 0 ;; esac; }
+as_epoch() { # seconds since the epoch, from a number or an ISO-8601 time; nothing when neither
+  is_num "${1:-}" && { printf '%s' "${1%%.*}"; return 0; }
+  date -d "$1" +%s 2>/dev/null && return 0
+  date -j -f '%Y-%m-%dT%H:%M:%S' "$(printf '%s' "$1" | cut -c1-19)" +%s 2>/dev/null && return 0
+  return 1
+}
+
 cwd=$(echo "$input" | jq -r '.workspace.current_dir // .cwd // ""')
 home="$HOME"
 display_dir="${cwd/#$home/~}"
@@ -121,7 +129,8 @@ fi
 
 level_color() {
   local p
-  p=$(awk "BEGIN { printf \"%.0f\", $1 }")
+  is_num "${1:-}" || { printf '%s' "$C_USAGE_LOW"; return; }
+  p=$(awk -v n="$1" 'BEGIN { printf "%.0f", n }')
   if [ "$p" -ge 80 ]; then printf '%s' "$C_USAGE_HIGH"
   elif [ "$p" -ge 50 ]; then printf '%s' "$C_USAGE_MID"
   else printf '%s' "$C_USAGE_LOW"
@@ -135,11 +144,14 @@ five_reset=$(echo "$input" | jq -r '.rate_limits.five_hour.resets_at // empty')
 week_used=$(echo "$input" | jq -r '.rate_limits.seven_day.used_percentage // empty')
 usage_str=""
 usage_color=""
+is_num "$five_used" || five_used=""
+is_num "$week_used" || week_used=""
+is_num "$used" || used=""
 if [ -n "$five_used" ]; then
-  pct=$(awk "BEGIN { printf \"%.0f\", $five_used }")
+  pct=$(awk -v n="$five_used" 'BEGIN { printf "%.0f", n }')
 
   # 8-cell bar; filled cells scale with usage
-  filled=$(awk "BEGIN { f = int(($five_used/100)*8 + 0.5); if (f>8) f=8; if (f<0) f=0; print f }")
+  filled=$(awk -v n="$five_used" 'BEGIN { f = int((n/100)*8 + 0.5); if (f>8) f=8; if (f<0) f=0; print f }')
   bar=""
   i=0
   while [ "$i" -lt 8 ]; do
@@ -151,9 +163,10 @@ if [ -n "$five_used" ]; then
 
   # Reset countdown from resets_at (unix epoch seconds)
   reset_str=""
+  five_reset=$(as_epoch "$five_reset" || true)
   if [ -n "$five_reset" ]; then
     now=$(date +%s)
-    delta=$(awk "BEGIN { printf \"%.0f\", $five_reset - $now }")
+    delta=$(awk -v r="$five_reset" -v n="$now" 'BEGIN { printf "%.0f", r - n }')
     if [ "$delta" -le 0 ]; then
       reset_str="resetting"
     elif [ "$delta" -ge 3600 ]; then
@@ -171,7 +184,7 @@ fi
 week_str=""
 week_color=""
 if [ -n "$week_used" ]; then
-  wpct=$(awk "BEGIN { printf \"%.0f\", $week_used }")
+  wpct=$(awk -v n="$week_used" 'BEGIN { printf "%.0f", n }')
   week_color=$(level_color "$wpct")
   week_str="7d ${wpct}%"
 fi
@@ -282,6 +295,7 @@ model_txt=""
 acct_txt=""
 [ -n "$account" ] && acct_txt="$I_ACCOUNT $account"
 branch_room=$(( width - ${#dir_txt} - ${#acct_txt} - 6 ))
+[ "$branch_room" -lt 0 ] && branch_room=0
 branch_need=$(( ${#branch} < 12 ? ${#branch} : 12 ))
 if [ -n "$branch" ] && [ -n "$model_txt" ]; then
   if [ $(( branch_room - ${#model_txt} - 2 )) -ge "$branch_need" ]; then
@@ -291,7 +305,7 @@ if [ -n "$branch" ] && [ -n "$model_txt" ]; then
   fi
 fi
 seg "$C_DIR" "$dir_txt"
-[ -n "$branch" ] && seg "$C_BRANCH" "$I_BRANCH $(clip "$branch" "$branch_room")"
+[ -n "$branch" ] && [ "$branch_room" -gt 1 ] && seg "$C_BRANCH" "$I_BRANCH $(clip "$branch" "$branch_room")"
 [ -n "$model_txt" ] && seg "$C_MODEL" "$model_txt"
 [ -n "$acct_txt" ] && seg "$C_ACCOUNT" "$acct_txt"
 [ -n "$advisor_str" ] && seg "$C_ADVISOR" "$advisor_str"

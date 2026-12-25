@@ -285,7 +285,10 @@ settings_of() { TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG
 settings_of --with statusline --without $NO_PLUGINS
 grep -q '"statusLine"' "$T/home/.claude/settings.json" && ok "--with statusline writes it into settings" || bad "--with statusline wrote nothing"
 grep -q 'setup/statusline.sh' "$T/home/.claude/settings.json" && ok "it points at the script in this clone" || bad "it points somewhere else"
-check "a second run leaves it alone" "$(install --with statusline --without $NO_PLUGINS)" "already on"
+cp "$T/home/.claude/settings.json" "$T/settings-before"
+settings_of --with statusline --without $NO_PLUGINS
+cmp -s "$T/settings-before" "$T/home/.claude/settings.json" && ok "a second real run leaves settings untouched" || bad "a second real run rewrote settings"
+check "a second run says it is already on" "$(install --with statusline --without $NO_PLUGINS)" "already on"
 settings_of --remove statusline
 grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "--remove left the status line" || ok "--remove takes the status line out"
 ls "$T/home/.claude"/settings.json.bak.* >/dev/null 2>&1 && ok "--remove backs up settings first" || bad "--remove made no backup of settings"
@@ -296,13 +299,20 @@ out=$(TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/ho
 check "--remove leaves a status line of their own" "$out" "not the one from this setup"
 grep -q 'mine.sh' "$T/home/.claude/settings.json" && ok "--remove keeps their own status line" || bad "--remove deleted their status line"
 
+printf '{\n  "statusLine": {\n    "type": "command",\n    "command": "bash ~/mine.sh"\n  }\n}\n' >"$T/home/.claude/settings.json"
+out=$(install --with statusline --without $NO_PLUGINS)
+check "a status line of their own is not replaced" "$out" "already shows a status line of its own"
+settings_of --with statusline --without $NO_PLUGINS
+grep -q 'mine.sh' "$T/home/.claude/settings.json" && ok "--with statusline keeps their own status line" || bad "--with statusline overwrote their status line"
+rm -f "$T/home/.claude"/settings.json.bak.*
+
 # Without jq there is no status line, and the run says so instead of writing a broken one.
 mkdir -p "$T/nojq"; for tool in sh bash sed grep awk date mktemp cp mv rm mkdir rmdir basename dirname cat ls find touch cmp printf stat tr sort uniq head tail wc chmod ln git perl; do
   src=$(PATH=/usr/bin:/bin:/usr/local/bin:/opt/homebrew/bin command -v $tool) && ln -sf "$src" "$T/nojq/$tool"
 done
 cp "$T/bin/claude" "$T/nojq/claude"
 printf '{}\n' >"$T/home/.claude/settings.json"
-if "$T/nojq/bash" -c 'command -v sed >/dev/null' 2>/dev/null; then
+if PATH=$T/nojq "$T/nojq/bash" -c 'command -v sed >/dev/null && ! command -v jq >/dev/null' 2>/dev/null; then
   out=$(TERM_PROGRAM= SHELL=/bin/zsh ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/nojq bash "$INSTALL" --with statusline --without $NO_PLUGINS 2>&1)
   check "without jq the status line is left out" "$out" "statusline needs jq"
   check "without jq it is named at the end" "$out" "Not installed: "
