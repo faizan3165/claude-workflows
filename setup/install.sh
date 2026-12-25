@@ -59,8 +59,8 @@ while [ $# -gt 0 ]; do
     --terminal=*) TERMINAL=${1#*=}; check_terminal=1; shift ;;
     --auto-update) AUTO=${2?--auto-update needs on or off}; check_auto=1; shift 2 ;;
     --auto-update=*) AUTO=${1#*=}; check_auto=1; shift ;;
-    --remove) REMOVE=${2?--remove needs a comma-separated list}; shift 2 ;;
-    --remove=*) REMOVE=${1#*=}; shift ;;
+    --remove) REMOVE=${2?--remove needs a comma-separated list}; removing=1; shift 2 ;;
+    --remove=*) REMOVE=${1#*=}; removing=1; shift ;;
     --no-graphify) WITHOUT=$WITHOUT,graphify; shift ;;
     --update) UPDATE=1; shift ;;
     --dry-run) DRY_RUN=1; shift ;;
@@ -81,7 +81,8 @@ done
 
 WITH=${WITH//[[:space:]]/} WITHOUT=${WITHOUT//[[:space:]]/} TERMINAL=${TERMINAL//[[:space:]]/} REMOVE=${REMOVE//[[:space:]]/}
 REMOVABLE="$CORE $EXTRAS workflows"
-if [ -n "$REMOVE" ]; then
+if [ -n "${removing:-}" ]; then
+  [ -n "$REMOVE" ] || { echo "--remove needs at least one name (choose from: $CORE $EXTRAS workflows all)" >&2; exit 2; }
   [ -z "$WITH$WITHOUT$AUTO" ] && [ "$UPDATE" = 0 ] && [ "$AUDIT" = 0 ] || { echo "--remove runs on its own (only --dry-run goes with it)" >&2; exit 2; }
   for name in ${REMOVE//,/ }; do
     case " $REMOVABLE all " in *" $name "*) ;; *) echo "unknown name: $name (choose from: $REMOVABLE all)" >&2; exit 2 ;; esac
@@ -135,49 +136,82 @@ pick() { # <name> <command that succeeds if it is already installed>
   return 1
 }
 
-for tool in claude git; do has "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }; done
+# Taking things out clones nothing, so it needs no git.
+NEEDS=claude; [ -n "${removing:-}" ] || NEEDS="claude git"
+for tool in $NEEDS; do has "$tool" || { echo "missing required tool: $tool" >&2; exit 1; }; done
 
-PLUGINS=$(claude plugin list --json 2>/dev/null || true)
+startup_file() { # prints the file the Rex lines belong in for this shell, the same one when installing and when removing
+  local file
+  case ${SHELL##*/} in
+    zsh) printf '%s' "${ZDOTDIR:-$HOME}/.zshenv" ;;
+    bash)
+      for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+        [ -e "$file" ] && { printf '%s' "$file"; return 0; }
+      done
+      printf '%s' "$HOME/.bash_profile" ;;
+    *) return 1 ;;
+  esac
+}
+
+PLUGINS=$(claude plugin list --json 2>/dev/null) || PLUGINS_FAILED=1
 installed() { case $PLUGINS in *"\"id\": \"$1\""*) return 0 ;; *) return 1 ;; esac; }
 # Profiles can share one plugins folder, so a plugin can be installed and still off in this one.
 switched_off() { printf '%s\n' "$PLUGINS" | awk -v id="\"id\": \"$1\"" '/"id": /{mine=index($0,id)} mine && /"enabled": false/{off=1} END{exit !off}'; }
 
 
-drop_link() { # <skill name>: takes out a link this installer made, never a folder of their own
+# Only what points into this setup's own clones comes out. A folder of their own, or a link anywhere else, is left alone.
+ours() { # <path>
+  local target
+  target=$(cd -P "$1" 2>/dev/null && pwd -P) || return 1
+  case $target/ in "$(cd -P "$CACHE_DIR" 2>/dev/null && pwd -P || printf '%s' "$CACHE_DIR")"/*) return 0 ;; *) return 1 ;; esac
+}
+
+drop_link() { # <skill name>
   local dest=$CONFIG_DIR/skills/$1
+  if [ ! -e "$dest" ] && [ ! -L "$dest" ]; then echo "= $1 is not there"; return 0; fi
+  if ! ours "$dest"; then
+    echo "! $dest was not put there by this setup; left untouched"
+    return 0
+  fi
   if [ -L "$dest" ]; then run rm "$dest"; return 0; fi
-  if [ ! -e "$dest" ]; then echo "= $1 is not there"; return 0; fi
-  if [ "$OS" = Windows ] && [ -d "$dest" ]; then # a junction, which rmdir takes out without touching what it points at
+  if [ "$OS" = Windows ] && [ -d "$dest" ]; then # a junction: rmdir takes it out without touching what it points at
     if [ "$DRY_RUN" = 1 ]; then echo "+ rm $dest"; return 0; fi
     cmd //c rmdir "$(cygpath -w "$dest")" >/dev/null 2>&1 && return 0
   fi
-  if [ -d "$dest" ] && [ -e "$dest/SKILL.md" ]; then run rm -rf "$dest"; return 0; fi
   echo "! $dest is not a link this setup made; left untouched"
 }
 
 drop_block() { # <file> <first line of the block> <last line>: cuts it out, keeping a backup
-  local file=$1 start=$2 end=$3 tmp
+  local file=$1 start=$2 end=$3 tmp backup
   [ -e "$file" ] && grep -qF "$start" "$file" || { echo "= nothing to take out of $file"; return 0; }
+  # Without its end line the block has no end, and cutting to the end of the file would take their own lines with it.
+  if ! grep -qF "$end" "$file"; then
+    echo "! $file has the first claude-workflows line but not the last; left untouched. Take those lines out by hand."
+    return 0
+  fi
   if [ "$DRY_RUN" = 1 ]; then echo "+ take the claude-workflows lines out of $file"; return 0; fi
-  tmp=$(mktemp)
-  awk -v s="$start" -v e="$end" 'index($0,s){skip=1} !skip{print} index($0,e){skip=0}' "$file" >"$tmp"
-  cp "$file" "$file.bak.$(date +%Y%m%d%H%M%S)"
-  cat "$tmp" >"$file"; rm -f "$tmp"
-  echo "+ took the claude-workflows lines out of $file (the copy before it is beside it)"
+  tmp=$file.new.$$
+  awk -v s="$start" -v e="$end" 'index($0,s){skip=1} !skip{print} index($0,e){skip=0}' "$file" >"$tmp" || { rm -f "$tmp"; echo "! could not read $file; left untouched"; return 1; }
+  backup=$file.bak.$(date +%Y%m%d%H%M%S)
+  cp "$file" "$backup" || { rm -f "$tmp"; echo "! could not back up $file; left untouched"; return 1; }
+  mv "$tmp" "$file" || { rm -f "$tmp"; echo "! could not write $file; the copy before it is at $backup"; return 1; }
+  echo "+ took the claude-workflows lines out of $file (the copy before it is at $backup)"
 }
 
-rex_file() { # prints the startup file the Rex lines went into, if it has them
+rex_file() { # prints the startup file that holds the Rex lines, wherever a past run put them
   local file
-  case ${SHELL##*/} in
-    zsh) file=${ZDOTDIR:-$HOME}/.zshenv ;;
-    bash) for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do [ -e "$file" ] && break; done ;;
-    *) return 1 ;;
-  esac
-  grep -qs CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$file" && printf '%s' "$file"
+  for file in "${ZDOTDIR:-$HOME}/.zshenv" "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile"; do
+    if grep -qs CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$file"; then printf '%s' "$file"; return 0; fi
+  done
+  return 1
 }
 
-if [ -n "$REMOVE" ]; then
+if [ -n "${removing:-}" ]; then
   echo "== Removing"
+  if [ -n "${PLUGINS_FAILED:-}" ]; then
+    echo "! Could not ask Claude Code what is installed, so nothing was uninstalled. Check that \`claude plugin list\` works, then run this again." >&2
+    exit 1
+  fi
   for name in $REMOVABLE; do
     listed "$REMOVE" "$name" || continue
     id=""
@@ -188,12 +222,18 @@ if [ -n "$REMOVE" ]; then
       drop_link "$name"
     fi
     case $name in
-      adhd) [ -e "$CONFIG_DIR/.i-have-adhd-always" ] && run rm "$CONFIG_DIR/.i-have-adhd-always" || true ;;
-      paste-preview) file=$(rex_file) && [ -n "$file" ] && drop_block "$file" 'claude-workflows: lets Claude Code draw images in Rex' 'claude-workflows: end' || true ;;
-      graphify) has graphify && echo "! The graphify command itself is still installed and may be shared with other profiles. To take it out too: uv tool uninstall graphifyy (or pipx uninstall graphifyy)" || true ;;
-      workflows) drop_block "$CONFIG_DIR/CLAUDE.md" '<!-- claude-workflows:start' '<!-- claude-workflows:end -->' ;;
+      adhd) if [ -e "$CONFIG_DIR/.i-have-adhd-always" ]; then run rm "$CONFIG_DIR/.i-have-adhd-always" || { echo "! could not switch adhd off: $CONFIG_DIR/.i-have-adhd-always is still there" >&2; failed=1; }; fi ;;
+      paste-preview)
+        if file=$(rex_file); then drop_block "$file" 'claude-workflows: lets Claude Code draw images in Rex' 'claude-workflows: end' || failed=1
+        else echo "= no Rex lines in any startup file"; fi ;;
+      graphify) if has graphify; then echo "! The graphify command itself is still installed and may be shared with other profiles. To take it out too: uv tool uninstall graphifyy (or pipx uninstall graphifyy). Its own section in $CONFIG_DIR/CLAUDE.md stays as well."; fi ;;
+      workflows) drop_block "$CONFIG_DIR/CLAUDE.md" '<!-- claude-workflows:start' '<!-- claude-workflows:end -->' || failed=1 ;;
     esac
   done
+  if [ -n "${failed:-}" ]; then
+    echo "! Some of it could not be taken out; the lines above say which. Nothing else was changed." >&2
+    exit 1
+  fi
   echo "== Done. Restart Claude Code. Your own files stay as they are: $CONFIG_DIR/workflows.local.md, and anything outside the block in $CONFIG_DIR/CLAUDE.md."
   exit 0
 fi
@@ -274,11 +314,7 @@ pick_plugin marketing coreyhaines31/marketingskills marketing-skills@marketingsk
 rex_images() { # the other terminals need nothing
   local file
   listed "$TERMINAL" rex || return 0
-  case ${SHELL##*/} in
-    zsh) file=${ZDOTDIR:-$HOME}/.zshenv ;;
-    bash) for file in "$HOME/.bash_profile" "$HOME/.bash_login" "$HOME/.profile" "$HOME/.bash_profile"; do [ -e "$file" ] && break; done ;;
-    *) echo "! paste-preview needs the lines in $REX_IMAGES in the startup file of ${SHELL:-an unknown shell}. Add them there in that shell's syntax, or ask Claude to."; return 0 ;;
-  esac
+  file=$(startup_file) || { echo "! paste-preview needs the lines in $REX_IMAGES in the startup file of ${SHELL:-an unknown shell}. Add them there in that shell's syntax, or ask Claude to."; return 0; }
   if grep -qs CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$file"; then echo "= $file already lets Claude Code draw images in Rex"; return 0; fi
   if [ "$DRY_RUN" = 1 ]; then echo "+ let Claude Code draw images in Rex: add a few lines to $file"; return 0; fi
   if [ -s "$file" ]; then cp "$file" "$file.bak.$(date +%Y%m%d%H%M%S)"; fi
@@ -289,7 +325,10 @@ rex_images() { # the other terminals need nothing
 # Claude Code refuses a mod when it is older than the mod needs; the rest still installs.
 for mod in byebye paste-preview dev-servers; do
   if listed "$NOT_HERE" "$mod"; then
-    if listed "$WITH" "$mod" && ! listed "$WITHOUT" "$mod"; then echo "! $mod doesn't work on $OS yet, so it was left out."; fi
+    if ! listed "$WITHOUT" "$mod"; then
+      [ "$UPDATE" = 1 ] && ! listed "$WITH" "$mod" || SKIPPED="$SKIPPED,$mod"
+      listed "$WITH" "$mod" && echo "! $mod doesn't work on $OS yet, so it was left out."
+    fi
     continue
   fi
   pick "$mod" installed "$mod@claude-workflows" || continue

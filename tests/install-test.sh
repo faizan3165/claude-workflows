@@ -201,13 +201,22 @@ check "--remove: an unknown name is shown" "$(remove nope --dry-run)" "unknown n
 check "--remove does not run with --with" "$(remove marketing --with byebye; echo "code $?")" "code 2"
 check "--remove does not run with --update" "$(remove marketing --update)" "runs on its own"
 
-ln -s /nowhere "$T/home/.claude/skills/impeccable"
+mkdir -p "$T/cache/claude-workflows-skills/src/pbakaus__impeccable"
+ln -s "$T/cache/claude-workflows-skills/src/pbakaus__impeccable" "$T/home/.claude/skills/impeccable"
 remove impeccable >/dev/null
 [ -L "$T/home/.claude/skills/impeccable" ] && bad "--remove left the skill link" || ok "--remove takes out a skill link"
-mkdir -p "$T/home/.claude/skills/mine"; echo keep >"$T/home/.claude/skills/mine/notes.md"
+
+# A skill of their own under one of these names is never touched, however it looks.
+mkdir -p "$T/mine/security-audit"; printf 'mine\n' >"$T/mine/security-audit/SKILL.md"
+ln -s "$T/mine/security-audit" "$T/home/.claude/skills/security-audit"
+out=$(remove security-audit)
+check "--remove leaves a link of their own" "$out" "was not put there by this setup"
+[ -e "$T/mine/security-audit/SKILL.md" ] && [ -L "$T/home/.claude/skills/security-audit" ] && ok "--remove keeps their own skill and its link" || bad "--remove deleted a skill of their own"
+rm "$T/home/.claude/skills/security-audit"
+mkdir -p "$T/home/.claude/skills/mine"; echo keep >"$T/home/.claude/skills/mine/notes.md"; echo mine >"$T/home/.claude/skills/mine/SKILL.md"
 mv "$T/home/.claude/skills/mine" "$T/home/.claude/skills/ui-ux-pro-max"
 out=$(remove ui-ux-pro-max)
-check "--remove leaves a folder it did not make" "$out" "not a link this setup made"
+check "--remove leaves a folder it did not make" "$out" "was not put there by this setup"
 [ -e "$T/home/.claude/skills/ui-ux-pro-max/notes.md" ] && ok "--remove keeps that folder's files" || bad "--remove deleted a folder of their own"
 
 printf 'mine before\n' >"$T/home/.claude/CLAUDE.md"
@@ -229,6 +238,41 @@ printf 'my own line\n' >"$T/home/.zshenv"; cat "$(dirname "$INSTALL")/rex-images
 remove paste-preview >/dev/null
 grep -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$T/home/.zshenv" && bad "--remove left the Rex lines" || ok "--remove takes out the Rex lines"
 grep -q 'my own line' "$T/home/.zshenv" && grep -q '^after' "$T/home/.zshenv" && ok "--remove keeps the rest of the startup file" || bad "--remove changed the rest of the startup file"
+
+# A block whose last line is gone is left alone: cutting to the end of the file would take their own lines with it.
+printf 'mine before\n' >"$T/home/.claude/CLAUDE.md"
+sed '/claude-workflows:end/d' "$(dirname "$INSTALL")/claude-md-block.md" >>"$T/home/.claude/CLAUDE.md"
+printf 'mine after\n' >>"$T/home/.claude/CLAUDE.md"
+printf '[\n  {\n    "id": "workflows@claude-workflows"\n  }\n]\n' >"$T/plugins.json"
+out=$(remove workflows)
+check "--remove reports a block with no last line" "$out" "but not the last"
+grep -q 'mine after' "$T/home/.claude/CLAUDE.md" && ok "--remove keeps their lines after a half block" || bad "--remove ate the lines after a half block"
+
+# An empty list must not fall through to a normal install.
+out=$(remove '' ; echo "code $?")
+check "--remove with an empty list exits 2" "$out" "code 2"
+check "--remove with an empty list says what it needs" "$out" "needs at least one name"
+check_not "--remove with an empty list installs nothing" "$out" "plugin install"
+
+# If Claude Code cannot say what is installed, removal stops instead of looking done.
+printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && exit 1\nexit 0\n' >"$T/bin/claude"; chmod +x "$T/bin/claude"
+out=$(remove marketing; echo "code $?")
+check "--remove stops when the plugin list fails" "$out" "code 1"
+check "--remove says why it stopped" "$out" "Could not ask Claude Code what is installed"
+printf '#!/bin/sh\n[ "$1 $2 $3" = "plugin list --json" ] && cat "%s/plugins.json"\nexit 0\n' "$T" >"$T/bin/claude"; chmod +x "$T/bin/claude"
+
+# Removal needs no git, and finds the Rex lines wherever an earlier run put them.
+out=$(PATH=$T/nogit:/usr/bin:/bin; mkdir -p "$T/nogit"; cp "$T/bin/claude" "$T/nogit/claude"; remove ponytail 2>&1)
+check_not "--remove runs without git" "$out" "missing required tool: git"
+printf '[\n  {\n    "id": "paste-preview@claude-workflows"\n  }\n]\n' >"$T/plugins.json"
+cat "$(dirname "$INSTALL")/rex-images.sh" >"$T/home/.bash_profile"
+SHELL_NOW=/bin/bash remove paste-preview >/dev/null
+grep -q CLAUDE_CODE_FORCE_TERMINAL_IMAGES "$T/home/.bash_profile" && bad "--remove missed the bash startup file" || ok "--remove finds the Rex lines in a bash profile"
+
+# On Windows the two mods that do not work there are still named at the end.
+echo MINGW64_NT-10.0-26100 >"$T/os"
+check "Windows: names the mods it cannot install" "$(install --with all)" "Not installed: paste-preview,dev-servers."
+echo Darwin >"$T/os"
 
 # Someone running the installer by hand still learns what they did not get.
 rm -rf "$T/home/.claude"; echo '[]' >"$T/plugins.json"
