@@ -476,9 +476,9 @@ if pick graphify has_skill graphify; then
   elif has graphify; then echo "= graphify found (not managed by uv or pipx); left as is"
   elif has uv; then run uv tool install graphifyy || ok=""
   elif has pipx; then run pipx install graphifyy || ok=""
-  else echo "! graphify skipped: install uv (https://docs.astral.sh/uv/) or pipx, then re-run"; ok=""; fi
+  else echo "! graphify skipped: install uv (https://docs.astral.sh/uv/) or pipx, then re-run"; ok="" no_installer=1; fi
   # A build that fails (no C++ tools, a Python version with no ready-made parts) must not stop the run.
-  [ -n "$ok" ] || left_out graphify "the error above says why. Another Python version often fixes it: uv tool install --python 3.14 graphifyy"
+  [ -n "$ok" ] || [ -n "${no_installer:-}" ] || left_out graphify "the error above says why. Another Python version often fixes it: uv tool install --python 3.14 graphifyy"
   if [ -n "$ok" ] && has graphify; then
     run graphify install --platform claude || left_out graphify "its own install step failed"
     if [ "$CONFIG_DIR" != "$HOME/.claude" ] && [ ! -e "$CONFIG_DIR/skills/graphify" ]; then
