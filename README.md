@@ -33,7 +33,7 @@ The `CLAUDE.md` block, the linked skills and most other plugins only update when
 | Setup, workflows, audit | Yes | Yes | With [Git for Windows](https://git-scm.com/downloads/win) |
 | `byebye` | Yes | Yes | Yes |
 | `dev-servers` | Yes | Yes, with `lsof` | Not yet |
-| `paste-preview` | In Rex, Ghostty and kitty | Not yet | Not yet |
+| `paste-preview` | In Rex, Ghostty, kitty and iTerm2 | In Ghostty and kitty (new) | Not yet |
 
 It is used every day on macOS. On Linux and Windows the tests and a real install run on GitHub for every change, but nobody has used it there daily yet. If something breaks, [open an issue](https://github.com/faizan3165/claude-workflows/issues). Setup only offers what works on your system.
 
@@ -83,9 +83,9 @@ It is used every day on macOS. On Linux and Windows the tests and a real install
 /plugin install byebye --marketplace faizan3165/claude-workflows@stable
 ```
 
-**`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer. `dev-servers` also installs on its own the same way as `byebye`, and so does `paste-preview` in Ghostty and kitty; for Rex, use the setup.
+**`paste-preview` and `dev-servers` are for the terminal.** Both need Claude Code 2.1.353 or newer. `dev-servers` also installs on its own the same way as `byebye`, and so does `paste-preview`, except in Rex: use the setup there.
 
-- **`paste-preview`**: paste a screenshot and a large preview fills the chat area while the prompt stays free. While it's open, new output from Claude waits behind it, and shows when you close it. Typing or Esc hides it; clicking `[Image #1]` in the prompt shows it again. It needs macOS and Rex, Ghostty or kitty, and does nothing inside tmux or over SSH. In Rex, Claude Code needs a setting before it starts: setup asks which terminal you use and adds it for you.
+- **`paste-preview`**: paste a screenshot and a large preview fills the chat area while the prompt stays free. While it's open, new output from Claude waits behind it, and shows when you close it. Typing or Esc hides it; clicking `[Image #1]` in the prompt shows it again. It works in Ghostty and kitty on macOS and Linux, and in Rex and iTerm2 (3.5 or newer) on macOS. On Linux, images that aren't PNG need ImageMagick, and nobody has tried it on a Linux desktop yet. Over SSH it is meant to work from the same terminals, but that has only been simulated so far. Inside tmux (3.3 or newer) in Ghostty or kitty it needs `set -g allow-passthrough on` and `set -g focus-events on` in `~/.tmux.conf`; if they're missing, it says so. It stays off for tmux in iTerm2, which would ask permission for every picture. In Rex, Claude Code needs a setting before it starts: setup asks which terminal you use and adds it for you.
 - **`dev-servers`**: every server Claude starts in the background gets a coloured pill above the prompt. Click one for a live, scrollable log, or use the keys below. It needs `lsof` and works on macOS and Linux. Background jobs with no port (a queue worker, a cron loop) get a pill named after their npm script, or after Claude's short description of the job, with the log their output goes to. Services that run outside Claude, such as Postgres or Redis from `brew services`, show too when the project lists them in `.claude/dev-servers.json`: `{"services": [{"name": "postgres", "port": 5432, "log": "/opt/homebrew/var/log/postgresql@16.log"}]}`. Their pill says `down` when nothing listens on the port; `x` never stops them.
 
 | Key | Does |

@@ -3,8 +3,8 @@
 # Usage: setup/install.sh [--with <names>|all] [--without <names>] [--terminal <names>] [--auto-update on|off] [--update] [--dry-run] [--audit]
 #   Installed unless left out: superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify
 #   Extras, only with --with:  ponytail adhd hallmark marketing byebye paste-preview dev-servers
-#   --terminal: where they use Claude Code (rex, kitty, ghostty, other), for paste-preview. Default: the terminal this runs in
-#   On Linux and Windows, paste-preview is left out, and on Windows dev-servers too: they don't work there yet
+#   --terminal: where they use Claude Code (rex, kitty, ghostty, iterm, other), for paste-preview. Default: the terminal this runs in
+#   On Windows, paste-preview and dev-servers are left out: they don't work there yet
 #   --auto-update: whether Claude Code updates this repo's plugins by itself. Left alone without it
 #   --update touches only what is already installed, plus --with. --without never uninstalls. --no-graphify = --without graphify
 #
@@ -38,7 +38,7 @@ export PATH="$HOME/.local/bin:$PATH"
 case $(uname -s) in
   Darwin) OS=macOS NOT_HERE="" ;;
   MINGW*|MSYS*|CYGWIN*) OS=Windows NOT_HERE=paste-preview,dev-servers ;;
-  *) OS=Linux NOT_HERE=paste-preview ;;
+  *) OS=Linux NOT_HERE="" ;;
 esac
 
 while [ $# -gt 0 ]; do
@@ -63,7 +63,7 @@ done
 WITH=${WITH//[[:space:]]/} WITHOUT=${WITHOUT//[[:space:]]/} TERMINAL=${TERMINAL//[[:space:]]/}
 if [ -n "${check_terminal:-}" ]; then
   for name in ${TERMINAL//,/ }; do
-    case $name in rex|kitty|ghostty|other) ;; *) echo "unknown terminal: $name (choose from: rex kitty ghostty other)" >&2; exit 2 ;; esac
+    case $name in rex|kitty|ghostty|iterm|other) ;; *) echo "unknown terminal: $name (choose from: rex kitty ghostty iterm other)" >&2; exit 2 ;; esac
   done
 fi
 if [ -n "${check_auto:-}" ]; then
@@ -167,7 +167,7 @@ pick_plugin ponytail DietrichGebert/ponytail ponytail@ponytail
 pick_plugin adhd ayghri/i-have-adhd i-have-adhd@i-have-adhd
 pick_plugin hallmark nutlope/hallmark hallmark@hallmark
 pick_plugin marketing coreyhaines31/marketingskills marketing-skills@marketingskills
-rex_images() { # kitty and Ghostty need nothing
+rex_images() { # the other terminals need nothing
   local file
   listed "$TERMINAL" rex || return 0
   case ${SHELL##*/} in
