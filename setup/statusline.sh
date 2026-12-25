@@ -50,10 +50,14 @@ IFS=$'\037' read -r cwd used model transcript_file session_id five_used five_res
 home="$HOME"
 if command -v cygpath >/dev/null 2>&1; then # Windows sends C:\Users\me, and printf %b would read \f, \n and \t in it as escapes
   cwd=${cwd//\\//} transcript_file=${transcript_file//\\//}
+  [ -n "${CLAUDE_CONFIG_DIR:-}" ] && CLAUDE_CONFIG_DIR=${CLAUDE_CONFIG_DIR//\\//}
   home=$(cygpath -m "$HOME")
 fi
-tilde='~' # a bare ~ in the replacement is expanded back to $HOME by newer bash
-display_dir="${cwd/#"$home"/$tilde}"
+case $cwd in # only a whole folder name, so /Users/me never shortens /Users/meg
+  "$home") display_dir="~" ;;
+  "$home"/*) display_dir="~${cwd#"$home"}" ;;
+  *) display_dir=$cwd ;;
+esac
 
 branch=""
 if git_branch=$(git -C "$cwd" symbolic-ref --short HEAD 2>/dev/null); then

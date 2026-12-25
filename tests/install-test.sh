@@ -325,6 +325,22 @@ out=$(draw '{"workspace":{"current_dir":"C:\\Users\\me\\new\\food"},"transcript_
 out=$(draw '{"workspace":{"current_dir":"C:\\Users\\me"},"transcript_path":"C:\\Users\\me\\.claude-work\\projects\\p\\fa.jsonl"}' "$T/cyg:")
 [ "$out" = "  ~  work" ] && ok "a named profile on Windows shows its name" || bad "a named profile on Windows is wrong (got: $out)"
 
+# A folder beside home keeps its name, and a Windows profile path still gives the profile's name.
+out=$(draw '{"workspace":{"current_dir":"C:/Users/megan/app"},"model":{"display_name":"Opus"}}' "$T/cyg:")
+case $out in *"~gan"*) bad "a folder beside home is shortened wrongly (got: $out)" ;; *) ok "a folder beside home keeps its name" ;; esac
+out=$(printf '%s' '{"workspace":{"current_dir":"C:\\Users\\me"}}' | env -u COLUMNS CLAUDE_CONFIG_DIR='C:\Users\me\.claude-work' HOME="$T/home" TMPDIR="$T" PATH="$T/cyg:$JQ_DIR:/usr/bin:/bin" bash "$(dirname "$INSTALL")/statusline.sh" 2>&1 | sed $'s/\033\\[[0-9;]*m//g')
+[ "$out" = "  ~  work" ] && ok "a Windows profile path shows the profile name" || bad "a Windows profile path is shown whole (got: $out)"
+
+# An older install asked for every second, which Windows cannot draw in time: the interval is brought up to date.
+settings_of --with statusline --without $NO_PLUGINS
+command -v jq >/dev/null && jq '.statusLine.refreshInterval = 1' "$T/home/.claude/settings.json" >"$T/si.json" && mv "$T/si.json" "$T/home/.claude/settings.json"
+out=$(real --with statusline)
+check "an older refresh interval is updated" "$out" "status line refresh"
+[ "$(jq -r '.statusLine.refreshInterval' "$T/home/.claude/settings.json")" = 5 ] && ok "it now refreshes every 5s" || bad "the refresh interval was left at 1"
+out=$(real --with statusline)
+check "and a run after that says nothing" "$out" "already on"
+rm -f "$T/home/.claude"/settings.json.bak.*
+
 # One add-on that cannot be installed must not stop the rest of the run.
 cat >"$T/bin/uv" <<'UV'
 #!/bin/sh

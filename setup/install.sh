@@ -35,6 +35,7 @@ BLOCK="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)/claude-md-block.md"
 RULES="$(dirname "$BLOCK")/house-rules.md"
 REX_IMAGES="$(dirname "$BLOCK")/rex-images.sh"
 STATUSLINE="$(dirname "$BLOCK")/statusline.sh"
+SL_REFRESH=5 # Windows cancels a status line run that takes longer than the interval
 CORE="superpowers mattpocock taste-skill diagram-design impeccable ui-ux-pro-max security-audit graphify"
 EXTRAS="ponytail adhd hallmark marketing byebye paste-preview dev-servers statusline"
 REMOVE=""
@@ -407,11 +408,18 @@ has_statusline() { # true when this profile already runs this setup's status lin
   case ${now:-} in *"$STATUSLINE"*) return 0 ;; *) return 1 ;; esac
 }
 
+statusline_interval() { jq -r '.statusLine.refreshInterval // empty' "$(settings_file)" 2>/dev/null; }
 set_statusline() {
   local settings now
   settings=$(settings_file)
   if ! has jq; then echo "! statusline needs jq (brew install jq, apt install jq, or winget install jqlang.jq); left out"; SKIPPED="$SKIPPED,statusline"; return 0; fi
-  if has_statusline; then echo "= status line already on, and it follows this clone"; return 0; fi
+  if has_statusline; then
+    # An older install still asks for every second, which is faster than Windows can draw it, so each run is cancelled.
+    if [ "$(statusline_interval)" = "$SL_REFRESH" ]; then echo "= status line already on, and it follows this clone"; return 0; fi
+    if [ "$DRY_RUN" = 1 ]; then echo "+ slow the status line to every ${SL_REFRESH}s (writes refreshInterval in $settings)"; return 0; fi
+    edit_settings ".statusLine.refreshInterval = $SL_REFRESH" "status line refresh" || SKIPPED="$SKIPPED,statusline"
+    return 0
+  fi
   now=$(statusline_now) || true
   if [ -n "${now:-}" ] && ! from_a_clone "$now"; then
     echo "! this profile already shows a status line of its own: $now"
@@ -421,7 +429,7 @@ set_statusline() {
   [ -z "${now:-}" ] || echo "= the status line points at another copy of this repo; pointing it at this one"
   if [ "$DRY_RUN" = 1 ]; then echo "+ show the claude-workflows status line (writes statusLine in $settings)"; return 0; fi
   mkdir -p "$CONFIG_DIR"; [ -e "$settings" ] || { echo '{}' >"$settings"; chmod 600 "$settings" 2>/dev/null; }
-  if ! edit_settings "$(printf '.statusLine = {type: "command", command: %s, refreshInterval: 5}' "$(printf '%s' "$(sl_command)" | jq -R .)")" "status line on"; then
+  if ! edit_settings "$(printf '.statusLine = {type: "command", command: %s, refreshInterval: '"$SL_REFRESH"'}' "$(printf '%s' "$(sl_command)" | jq -R .)")" "status line on"; then
     SKIPPED="$SKIPPED,statusline"; return 0
   fi
   echo "  It reads $STATUSLINE, so updates arrive with the repo. For plain words instead of icons, set CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0"
