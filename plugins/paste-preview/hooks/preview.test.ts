@@ -1,15 +1,26 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { canDrawFiles, chipAt, fitCells, hasChip, holdWhile, pngSize } from './preview'
+import { chipAt, fitCells, hasChip, holdWhile, pngSize, smallerSides, sourceFor } from './preview'
 
-test('canDrawFiles knows kitty and Ghostty, and stays off elsewhere, in tmux and over SSH', async () => {
-  expect(canDrawFiles({ term: 'xterm-kitty' })).toBe(true)
-  expect(canDrawFiles({ program: 'ghostty', term: 'xterm-256color' })).toBe(true)
-  expect(canDrawFiles({ program: 'ghostty', tmux: '/tmp/tmux-1/default,1,0' })).toBe(false)
-  expect(canDrawFiles({ program: 'iTerm.app', term: 'xterm-256color' })).toBe(false)
-  expect(canDrawFiles({ program: 'other', forced: '1' })).toBe(true)
-  expect(canDrawFiles({ term: 'xterm-kitty', ssh: '10.0.0.2 50000 10.0.0.3 22' })).toBe(false)
-  expect(canDrawFiles({ forced: '1', tmux: '/tmp/tmux-1/default,1,0' })).toBe(false)
+test('sourceFor sends the file where the terminal opens it, and the bytes in iTerm2, tmux and over SSH', async () => {
+  const ssh = '10.0.0.2 50000 10.0.0.3 22'
+  const tmux = '/tmp/tmux-1/default,1,0'
+  expect(sourceFor({ term: 'xterm-kitty' })).toBe('file')
+  expect(sourceFor({ program: 'ghostty', term: 'xterm-256color' })).toBe('file')
+  expect(sourceFor({ program: 'other', forced: '1' })).toBe('file')
+  expect(sourceFor({ program: 'iTerm.app', term: 'xterm-256color' })).toBe('bytes')
+  expect(sourceFor({ lcTerminal: 'iTerm2', term: 'xterm-256color', ssh })).toBe('bytes')
+  expect(sourceFor({ term: 'xterm-kitty', ssh })).toBe('bytes')
+  expect(sourceFor({ program: 'tmux', term: 'tmux-256color', tmux })).toBe('bytes')
+  expect(sourceFor({ program: 'tmux', term: 'tmux-256color', lcTerminal: 'iTerm2', tmux })).toBe(undefined)
+  expect(sourceFor({ program: 'Apple_Terminal', term: 'xterm-256color' })).toBe(undefined)
+  expect(sourceFor({ term: 'xterm-256color', ssh })).toBe(undefined)
+})
+
+test('smallerSides only ever shrinks, and gives up on small images', async () => {
+  expect(smallerSides({ width: 5120, height: 2880 })).toEqual([2000, 1400, 980, 686, 480])
+  expect(smallerSides({ width: 1000, height: 900 })[0]).toBe(800)
+  expect(smallerSides({ width: 300, height: 200 })).toEqual([])
 })
 
 describe('chipAt', () => {

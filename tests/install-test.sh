@@ -76,10 +76,7 @@ for mod in byebye paste-preview dev-servers; do check "$mod installs from this r
 
 # Only offer what works on this system.
 echo Linux >"$T/os"; out=$(install --with byebye,paste-preview,dev-servers)
-check "Linux: says the image preview is left out" "$out" "paste-preview doesn't work on Linux yet"
-check_not "Linux: leaves the image preview out" "$out" "install paste-preview"
-check "Linux: installs the server pills" "$out" "install dev-servers@claude-workflows"
-check_not "Linux: doesn't suggest the image preview" "$(install)" "paste-preview"
+for mod in paste-preview dev-servers; do check "Linux: installs $mod" "$out" "install $mod@claude-workflows"; done
 echo MINGW64_NT-10.0-26100 >"$T/os"; out=$(install --with all)
 for mod in paste-preview dev-servers; do check_not "Windows: leaves $mod out" "$out" "install $mod"; done
 check "Windows: installs goodbye mode" "$out" "install byebye@claude-workflows"
@@ -116,7 +113,7 @@ check "house rules: adding them keeps what was there" "$(cat "$local_md")" "# Mi
 preview() { TERM_PROGRAM=${TERMINAL_NOW:-} SHELL=${SHELL_NOW:-/bin/zsh} ZDOTDIR= HOME=$T/home CLAUDE_CONFIG_DIR=$T/home/.claude XDG_CACHE_HOME=$T/cache PATH=$T/bin:/usr/bin:/bin bash "$INSTALL" --update --with paste-preview "$@" 2>&1; }
 forced() { env -i PATH="$PATH" HOME="$T/home" TERM_PROGRAM="$2" "$1" -c ". '$3'; echo \"[\$CLAUDE_CODE_FORCE_TERMINAL_IMAGES]\""; }
 zshenv=$T/home/.zshenv
-preview --terminal ghostty,kitty >/dev/null; [ ! -e "$zshenv" ] && ok "preview: kitty and Ghostty change no shell file" || bad "preview: wrote $zshenv without Rex"
+preview --terminal ghostty,kitty,iterm >/dev/null; [ ! -e "$zshenv" ] && ok "preview: kitty, Ghostty and iTerm2 change no shell file" || bad "preview: wrote $zshenv without Rex"
 real --terminal rex >/dev/null; [ ! -e "$zshenv" ] && ok "preview: Rex without the preview changes no shell file" || bad "preview: wrote $zshenv without the preview"
 printf 'export MINE=1' >"$zshenv"
 preview --terminal rex --dry-run >/dev/null; check "preview: a dry run changes no shell file" "$(cat "$zshenv")#" "export MINE=1#"
@@ -130,7 +127,7 @@ rm "$zshenv"; TERMINAL_NOW=rex preview >/dev/null; check "preview: Rex is notice
 touch "$T/home/.profile"; SHELL_NOW=/bin/bash preview --terminal rex >/dev/null
 check "preview: bash uses the profile it already reads" "$(forced bash rex "$T/home/.profile")" "[1]"
 check "preview: an unknown shell is left to Claude" "$(SHELL_NOW=/bin/fish preview --terminal rex)" "startup file of /bin/fish"
-out=$(install --terminal iterm); code=$?
+out=$(install --terminal nope); code=$?
 [ $code = 2 ] && ok "--terminal: an unknown name exits 2" || bad "--terminal: an unknown name exited $code"
 
 # Claude Code refuses a mod when it is too old for it.

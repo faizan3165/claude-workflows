@@ -96,11 +96,11 @@ It needs their own yes: use `off` if they told you to choose. It covers this rep
 
 It closes their sessions, so it needs their own yes: leave it out if they told you to choose. It needs Claude Code 2.1.353 or newer.
 
-**Terminal add-ons** (pick any, or none): "Want either of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor. Offer only what works on their system from step 1: both on macOS, only server pills on Linux and WSL, and no question at all on Windows.
+**Terminal add-ons** (pick any, or none): "Want either of these in your terminal?" Leave this question out if they use Claude Code only in the desktop app or an editor. Offer only what works on their system from step 1: both on macOS and Linux, only server pills on WSL, and no question at all on Windows.
 
 | Option | What it means | Installer name |
 |---|---|---|
-| Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS only, in Rex, Ghostty or kitty | `paste-preview` |
+| Image preview | Paste a screenshot and a large preview fills the chat area until they type or press Esc. macOS in Rex, Ghostty, kitty or iTerm2; Linux in Ghostty or kitty | `paste-preview` |
 | Server pills | A coloured pill above the prompt for every server Claude starts in the background. Click one for its live log; `x` stops it straight away. macOS and Linux | `dev-servers` |
 
 Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin list` shows either one from another source, only one of the two loads: put removing the old copy in the plan. Uninstall it if it's a plugin; if it's `@skills-dir`, move its folder from `skills/` to `backups/` in the config folder.
@@ -112,9 +112,10 @@ Both need Claude Code 2.1.353 or newer, like goodbye mode. If `claude plugin lis
 | Rex | The installer adds a few lines to their shell's startup file, because Claude Code doesn't draw images in Rex by itself. If it says it doesn't know their shell, add them yourself in that shell's syntax | `rex` |
 | Ghostty | Nothing extra | `ghostty` |
 | kitty | Nothing extra | `kitty` |
-| Something else | Say that the preview can't draw there (iTerm2, Terminal and editor terminals included). Ask: install Ghostty for them (`brew install --cask ghostty`) and use it there, or leave the preview out? | `other` |
+| iTerm2 (macOS) | Nothing extra. It needs iTerm2 3.5 or newer | `iterm` |
+| Something else | Say that the preview can't draw there (Terminal, WezTerm, Warp and editor terminals included). Ask: install Ghostty for them (on macOS `brew install --cask ghostty`) and use it there, or leave the preview out? | `other` |
 
-Tell them it stays off inside tmux and over SSH.
+Ask if they use tmux. In iTerm2, say that the preview stays off inside tmux. In Ghostty or kitty, it needs tmux 3.3 or newer and two lines in `~/.tmux.conf`: `set -g allow-passthrough on` and `set -g focus-events on`. Put adding them in the plan, and only add them after their yes. On Linux, tell them that images that aren't PNG need ImageMagick, and that it's new there: nobody has tried it on a Linux desktop yet.
 
 Add these to the same dialog if they apply. A dialog holds four questions, so put any that don't fit in a third one:
 - **More than one Claude profile** in step 3: which one to install into.

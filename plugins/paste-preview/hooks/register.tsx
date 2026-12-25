@@ -1,12 +1,14 @@
 import { atom, read, update } from 'claude-code'
-import type { EngineInterface, Register, Timer } from 'claude-code'
+import type { EngineInterface, ImageSource, Register, Timer } from 'claude-code'
 
-import { canDrawFiles, chipAt, fitCells, hasChip, holdWhile, pngSize } from './preview'
+import { MAX_BYTES, chipAt, fitCells, hasChip, holdWhile, pngSize, smallerSides, sourceFor } from './preview'
 
+import type { Size } from './preview'
 import type { Preview } from '../types'
 
 const POLL_MS = 150
 const MAX_MISSES = 20
+const MAX_REFUSALS = 10
 const FRAME = { columns: 2, rows: 3 }
 const NO_FRAME = { columns: 0, rows: 0 }
 const MIN_FRAMED_ROWS = 12
@@ -26,16 +28,23 @@ const CHAT_PARTS = [
   'InfoNotice',
 ] as const
 const DEFAULT_CELL = { width: 8, height: 16 }
+const PIXEL = 'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR42mNgAAIAAAUAAen63NgAAAAASUVORK5CYII='
 
 type Space = { columns: number; rows: number }
 
 const shown = atom({ plugin: 'paste-preview', key: 'shown' } as const, null)
 const cellPixels = { plugin: 'engine', key: 'cellPixels' } as const
 
+// Claude Code's own temp folder: always /tmp on macOS, the system's on Linux.
+const IMAGE_ROOT = `
+temp=/tmp
+[ "$(uname -s)" = Darwin ] || temp=\${TMPDIR:-\${TMP:-\${TEMP:-/tmp}}}
+cd "\${CLAUDE_CODE_TMPDIR:-$temp}" && echo "$(pwd -P)/claude-$(id -u)"
+`
+
 async function imageRoot($: EngineInterface): Promise<string> {
-  const temp = (await $.env.get('CLAUDE_CODE_TMPDIR')) ?? '/private/tmp'
-  const { stdout } = await $.process.run(['id', '-u'])
-  return `${temp}/claude-${stdout.trim()}`
+  const { stdout } = await $.process.run(['sh', '-c', IMAGE_ROOT])
+  return stdout.trim()
 }
 
 async function findImage($: EngineInterface, chip: number): Promise<string | undefined> {
@@ -50,25 +59,49 @@ async function findImage($: EngineInterface, chip: number): Promise<string | und
   return undefined
 }
 
-async function asPng($: EngineInterface, file: string): Promise<string> {
-  if (file.endsWith('.png')) return file
+const CONVERT = `
+if command -v sips; then sips -s format png \${3:+-Z "$3"} "$1" --out "$2"
+elif command -v magick; then magick "$1" \${3:+-resize "$3x$3"} "png:$2"
+else convert "$1" \${3:+-resize "$3x$3"} "png:$2"; fi
+`
 
+async function toPng($: EngineInterface, file: string, side?: number): Promise<string> {
   const png = file.replace(/[^/]+$/, name => `preview-${name}.png`)
-  await $.process.run(['sips', '-s', 'format', 'png', file, '--out', png])
+  await $.process.run(['sh', '-c', CONVERT, 'sh', file, png, side ? String(side) : ''])
   return png
+}
+
+async function loadBytes($: EngineInterface, file: string, size: Size): Promise<string | undefined> {
+  if ((await $.fs.stat(file)).size <= MAX_BYTES) return (await $.fs.read(file, { as: 'bytes' })).base64
+
+  for (const side of smallerSides(size)) {
+    const smaller = await toPng($, file, side)
+    if ((await $.fs.stat(smaller)).size <= MAX_BYTES) return (await $.fs.read(smaller, { as: 'bytes' })).base64
+  }
+  return undefined
 }
 
 async function load($: EngineInterface, chip: number): Promise<Preview | undefined> {
   const found = await findImage($, chip)
   if (!found) return undefined
 
-  const file = await asPng($, found)
+  const file = found.endsWith('.png') ? found : await toPng($, found)
   const { base64 } = await $.fs.read(file, { as: 'bytes', length: 24 })
   const size = pngSize(base64)
-  return size && { chip, file, ...size }
+  if (!size) return undefined
+  if (source === 'bytes' && picture?.file !== file) {
+    const png = await loadBytes($, file, size)
+    if (!png) return undefined
+    picture = { file, png }
+  }
+  return { chip, file, ...size }
 }
 
-let canDraw = false
+let source: 'file' | 'bytes' | undefined
+let picture: { file: string; png: string } | undefined
+let drawnIn: string | undefined
+let isDrawn = false
+let refusals = 0
 let root: string | undefined
 let timer: Timer | undefined
 let isBusy = false
@@ -91,7 +124,37 @@ async function placeRow($: EngineInterface): Promise<string | undefined> {
   return row ?? undefined
 }
 
-async function draw($: EngineInterface, e: Parameters<EngineInterface['ui']['resolve']>[0], preview: Preview, space: Space) {
+function imageSource({ file }: Preview): ImageSource {
+  if (source === 'bytes' && !isDrawn) return { png: PIXEL }
+  return picture?.file === file ? { png: picture.png } : { file, format: 'png' }
+}
+
+// Where the terminal can't draw, Claude Code shows a line of text and the card would cover the chat for nothing.
+// The check uses one see-through pixel: with a large picture it sent all of it four times, and iTerm2 showed nothing.
+async function checkDrawn($: EngineInterface, preview: Preview) {
+  if (source !== 'bytes' || isDrawn || !drawnIn) return
+  const { deny, fix } = await $.ui.blit({ requestId: drawnIn, key: 'picture', source: { png: PIXEL } })
+  isDrawn = deny === undefined
+  if (open !== preview) return
+  if (isDrawn) {
+    const next = { ...preview }
+    open = next
+    await update($, shown, () => next)
+    return
+  }
+  if (!fix && ++refusals < MAX_REFUSALS) return
+
+  source = undefined
+  timer?.cancel()
+  timer = undefined
+  open = undefined
+  await update($, shown, () => null)
+  if (fix) $.ui.log('tmux is holding pictures back. Run `tmux set -g allow-passthrough on` and `tmux set -g focus-events on`, detach and attach tmux again, then restart Claude Code.')
+}
+
+type Site = Parameters<EngineInterface['ui']['resolve']>[0] & { requestId: string }
+
+async function draw($: EngineInterface, e: Site, preview: Preview, space: Space) {
   const isFramed = space.rows >= MIN_FRAMED_ROWS
   const frame = isFramed ? FRAME : NO_FRAME
   const room = { columns: space.columns - frame.columns, rows: space.rows - frame.rows }
@@ -100,14 +163,13 @@ async function draw($: EngineInterface, e: Parameters<EngineInterface['ui']['res
   const { Box, Image, Text } = $.ui.resolve(e)
   const { columns, rows } = fitCells(preview, (await read($, cellPixels)) ?? DEFAULT_CELL, room)
   const label = `Image #${preview.chip}  ${preview.width}x${preview.height}`
-  const picture = (
-    <Image source={{ file: preview.file, format: 'png' }} columns={columns} rows={rows} alt={label} />
-  )
-  if (!isFramed) return picture
+  drawnIn = e.requestId
+  const image = <Image key="picture" source={imageSource(preview)} columns={columns} rows={rows} alt={label} />
+  if (!isFramed) return image
 
   return (
     <Box flexDirection="column" borderStyle="round" borderColor="promptBorder">
-      {picture}
+      {image}
       <Text dimColor wrap="truncate">{label}  esc closes</Text>
     </Box>
   )
@@ -142,7 +204,7 @@ async function follow($: EngineInterface) {
   const inChat = chat.isFree || open?.row ? await placeRow($) : undefined
   const placed = inChat === cutRow ? undefined : inChat
   const chatRows = open?.row && open.row === placed ? open.chatRows : chat.rows
-  if (preview === open && preview.row === placed && preview.chatRows === chatRows) return
+  if (preview === open && preview.row === placed && preview.chatRows === chatRows) return checkDrawn($, preview)
 
   const next = { ...preview, row: placed, chatRows }
   open = next
@@ -163,19 +225,22 @@ export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await update($, shown, () => null)
     row = undefined
-    canDraw = canDrawFiles({
+    isDrawn = false
+    refusals = 0
+    source = sourceFor({
       forced: await $.env.get('CLAUDE_CODE_FORCE_TERMINAL_IMAGES'),
       program: await $.env.get('TERM_PROGRAM'),
       term: await $.env.get('TERM'),
+      lcTerminal: await $.env.get('LC_TERMINAL'),
       tmux: await $.env.get('TMUX'),
       ssh: await $.env.get('SSH_CONNECTION'),
     })
-    if (canDraw) watch($)
+    if (source) watch($)
     return next(e)
   })
 
   on('prompt.change', ($, e, next) => {
-    if (canDraw && hasChip(e.text)) watch($)
+    if (source && hasChip(e.text)) watch($)
     return next(e)
   })
 
