@@ -421,7 +421,7 @@ set_statusline() {
   [ -z "${now:-}" ] || echo "= the status line points at another copy of this repo; pointing it at this one"
   if [ "$DRY_RUN" = 1 ]; then echo "+ show the claude-workflows status line (writes statusLine in $settings)"; return 0; fi
   mkdir -p "$CONFIG_DIR"; [ -e "$settings" ] || { echo '{}' >"$settings"; chmod 600 "$settings" 2>/dev/null; }
-  if ! edit_settings "$(printf '.statusLine = {type: "command", command: %s, refreshInterval: 1}' "$(printf '%s' "$(sl_command)" | jq -R .)")" "status line on"; then
+  if ! edit_settings "$(printf '.statusLine = {type: "command", command: %s, refreshInterval: 5}' "$(printf '%s' "$(sl_command)" | jq -R .)")" "status line on"; then
     SKIPPED="$SKIPPED,statusline"; return 0
   fi
   echo "  It reads $STATUSLINE, so updates arrive with the repo. For plain words instead of icons, set CLAUDE_WORKFLOWS_STATUSLINE_ICONS=0"

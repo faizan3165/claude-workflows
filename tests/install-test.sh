@@ -317,6 +317,14 @@ settings_of --remove statusline
 grep -q '"statusLine"' "$T/home/.claude/settings.json" && bad "--remove left a status line from a moved clone" || ok "--remove takes out a status line from a moved clone"
 rm -f "$T/home/.claude"/settings.json.bak.*
 
+# Windows paths: \f and \n in a folder name stay letters, home is ~, and ~/.claude is no named profile.
+mkdir -p "$T/cyg"; printf '#!/bin/sh\necho C:/Users/me\n' >"$T/cyg/cygpath"; chmod +x "$T/cyg/cygpath"
+draw() { printf '%s' "$1" | env -u CLAUDE_CONFIG_DIR -u COLUMNS -u CLAUDE_WORKFLOWS_STATUSLINE_PROFILE HOME="$T/home" TMPDIR="$T" PATH="$2$JQ_DIR:/usr/bin:/bin" bash "$(dirname "$INSTALL")/statusline.sh" 2>&1 | sed $'s/\033\\[[0-9;]*m//g'; }
+out=$(draw '{"workspace":{"current_dir":"C:\\Users\\me\\new\\food"},"transcript_path":"C:\\Users\\me\\.claude\\projects\\p\\fa.jsonl","model":{"display_name":"Opus"},"context_window":{"used_percentage":12}}' "$T/cyg:")
+[ "$out" = "Context 12%  ~/new/food  Opus" ] && ok "the status line reads Windows paths" || bad "the status line garbles Windows paths (got: $out)"
+out=$(draw '{"workspace":{"current_dir":"C:\\Users\\me"},"transcript_path":"C:\\Users\\me\\.claude-work\\projects\\p\\fa.jsonl"}' "$T/cyg:")
+[ "$out" = "  ~  work" ] && ok "a named profile on Windows shows its name" || bad "a named profile on Windows is wrong (got: $out)"
+
 # One add-on that cannot be installed must not stop the rest of the run.
 cat >"$T/bin/uv" <<'UV'
 #!/bin/sh
