@@ -92,6 +92,7 @@ for tool in claude git; do has "$tool" || { echo "missing required tool: $tool" 
 link() { # <target> <link>
   if [ "$OS" != Windows ]; then ln -sfn "$1" "$2"; return; fi
   # Git Bash's ln copies the folder, and a copy never updates. A junction is a real link and needs no admin rights.
+  [ ! "$2" -ef "$1" ] || return 0
   [ ! -L "$2" ] || rm "$2"
   cmd //c mklink //J "$(cygpath -w "$2")" "$(cygpath -w "$1")" >/dev/null
 }
