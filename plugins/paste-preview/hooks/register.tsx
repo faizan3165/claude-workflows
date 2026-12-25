@@ -1,7 +1,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, ImageSource, Register, Timer } from 'claude-code'
 
-import { MAX_BYTES, chipAt, fitCells, hasChip, holdWhile, pngSize, smallerSides, sourceFor } from './preview'
+import { ATTACHED, MAX_BYTES, chipAt, fitCells, hasChip, holdWhile, isIterm2, pngSize, smallerSides, sourceFor } from './preview'
 
 import type { Size } from './preview'
 import type { Preview } from '../types'
@@ -89,16 +89,18 @@ async function load($: EngineInterface, chip: number): Promise<Preview | undefin
   const { base64 } = await $.fs.read(file, { as: 'bytes', length: 24 })
   const size = pngSize(base64)
   if (!size) return undefined
-  if (source === 'bytes' && picture?.file !== file) {
+  if (source === 'bytes' && !pictures.some(one => one.file === file)) {
     const png = await loadBytes($, file, size)
     if (!png) return undefined
-    picture = { file, png }
+    // The card on screen still needs its own bytes until the new one replaces it.
+    pictures = [{ file, png }, ...pictures].slice(0, 2)
   }
   return { chip, file, ...size }
 }
 
 let source: 'file' | 'bytes' | undefined
-let picture: { file: string; png: string } | undefined
+let session = 0
+let pictures: { file: string; png: string }[] = []
 let drawnIn: string | undefined
 let isDrawn = false
 let refusals = 0
@@ -126,14 +128,17 @@ async function placeRow($: EngineInterface): Promise<string | undefined> {
 
 function imageSource({ file }: Preview): ImageSource {
   if (source === 'bytes' && !isDrawn) return { png: PIXEL }
-  return picture?.file === file ? { png: picture.png } : { file, format: 'png' }
+  const held = pictures.find(one => one.file === file)
+  return held ? { png: held.png } : { file, format: 'png' }
 }
 
 // Where the terminal can't draw, Claude Code shows a line of text and the card would cover the chat for nothing.
 // The check uses one see-through pixel: with a large picture it sent all of it four times, and iTerm2 showed nothing.
 async function checkDrawn($: EngineInterface, preview: Preview) {
   if (source !== 'bytes' || isDrawn || !drawnIn) return
+  const checked = session
   const { deny, fix } = await $.ui.blit({ requestId: drawnIn, key: 'picture', source: { png: PIXEL } })
+  if (checked !== session) return
   isDrawn = deny === undefined
   if (open !== preview) return
   if (isDrawn) {
@@ -224,6 +229,9 @@ function watch($: EngineInterface) {
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     await update($, shown, () => null)
+    session += 1
+    open = undefined
+    pictures = []
     row = undefined
     isDrawn = false
     refusals = 0
@@ -235,6 +243,10 @@ export const register: Register = on => {
       tmux: await $.env.get('TMUX'),
       ssh: await $.env.get('SSH_CONNECTION'),
     })
+    if (source && (await $.env.get('TMUX'))) {
+      const { stdout } = await $.process.run(['sh', '-c', ATTACHED]).catch(() => ({ stdout: '' }))
+      if (isIterm2(stdout)) source = undefined
+    }
     if (source) watch($)
     return next(e)
   })

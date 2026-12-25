@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'claude-code/testing'
 
-import { chipAt, fitCells, hasChip, holdWhile, pngSize, smallerSides, sourceFor } from './preview'
+import { chipAt, fitCells, hasChip, holdWhile, isIterm2, pngSize, smallerSides, sourceFor } from './preview'
 
 test('sourceFor sends the file where the terminal opens it, and the bytes in iTerm2, tmux and over SSH', async () => {
   const ssh = '10.0.0.2 50000 10.0.0.3 22'
@@ -15,6 +15,12 @@ test('sourceFor sends the file where the terminal opens it, and the bytes in iTe
   expect(sourceFor({ program: 'tmux', term: 'tmux-256color', lcTerminal: 'iTerm2', tmux })).toBe(undefined)
   expect(sourceFor({ program: 'Apple_Terminal', term: 'xterm-256color' })).toBe(undefined)
   expect(sourceFor({ term: 'xterm-256color', ssh })).toBe(undefined)
+})
+
+test('isIterm2 reads the apps above the attached tmux client', async () => {
+  expect(isIterm2('tmux\nlogin\niTerm2\nlaunchd\n')).toBe(true)
+  expect(isIterm2('tmux\nzsh\nghostty\nlaunchd\n')).toBe(false)
+  expect(isIterm2('')).toBe(false)
 })
 
 test('smallerSides only ever shrinks, and gives up on small images', async () => {

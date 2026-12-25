@@ -18,6 +18,17 @@ export function sourceFor({ forced, program, term, lcTerminal, tmux, ssh }: Term
   return isKitty || isIterm ? 'bytes' : undefined
 }
 
+// A tmux session keeps the variables of the terminal that started it, so follow the attached client back to its app instead.
+export const ATTACHED = `
+pid=$(tmux display-message -p '#{client_pid}' 2>/dev/null)
+while [ -n "$pid" ] && [ "$pid" != 1 ]; do
+  ps -o comm= -p "$pid" || break
+  pid=$(ps -o ppid= -p "$pid" | tr -d ' ')
+done
+`
+
+export const isIterm2 = (apps: string) => /iTerm/i.test(apps)
+
 export const MAX_BYTES = 2 * 1024 * 1024
 const MAX_SIDE = 2000
 const MIN_SIDE = 400
